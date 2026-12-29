@@ -40,7 +40,17 @@ function send(res, status, message, headers = {}) {
     res.end(message);
 }
 
+function sendBody(res, body) {
+    res.writeHead(200);
+    res.end(body);
+}
+
 const server = createServer(async (req, res) => {
+    if (req.url == "/ping") {
+        return sendBody(res, "<div id='ping-response'>pong</div>");
+        return;
+    }
+
     if (req.method !== "GET" && req.method !== "HEAD") {
         return send(res, 405, "Method Not Allowed", { Allow: "GET, HEAD" });
     }
