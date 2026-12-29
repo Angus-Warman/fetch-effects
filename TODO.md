@@ -1,0 +1,7 @@
+- "GET /ping into #response" should check for an element with the ID "response", and place it there, default innerHTML
+- "POST /submit json include #option"
+- "POST /submit json" where an included element is a file should be a warning
+- "fx-parsed"
+- If zero elements are fx-parsed, warning and fx.help()
+- fx.includeHeader() for tokens etc
+- all requests have FX-Request

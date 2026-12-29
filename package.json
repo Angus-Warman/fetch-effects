@@ -4,7 +4,9 @@
     "description": "",
     "main": "index.js",
     "scripts": {
-        "test": "node --test"
+        "test": "node --test",
+        "tsc": "tsc --noEmit",
+        "check": "pnpm tsc && pnpm test"
     },
     "keywords": [],
     "author": "",
@@ -19,6 +21,8 @@
     "packageManager": "pnpm@12.31.0",
     "type": "module",
     "devDependencies": {
-        "jsdom": "^31.3.0"
+        "@types/node": "^26.6.12",
+        "jsdom": "^31.3.0",
+        "typescript": "^7.1.2"
     }
 }

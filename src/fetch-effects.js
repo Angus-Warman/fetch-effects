@@ -1,16 +1,36 @@
+// @ts-check
+
+/**
+ * @typedef {Object} FxAction
+ * @property {HttpVerb} method
+ * @property {string} url
+ */
+
 var fx = (() => {
+    "use strict";
+
     const SELECTOR = "button[fx], form[fx]";
     const bound = new WeakSet();
 
-    function parse(el) {
+    function parseElement(el) {
         const fxString = el.getAttribute("fx");
+
+        if (!fxString) return parse(fxString);
+    }
+
+    /**
+     *
+     * @param {string} fxString
+     * @returns {FxAction | null}
+     */
+    function parse(fxString) {
         const parts = fxString.split(" ");
         const method = parts[0];
         const url = parts[1];
 
         if (!method || !url) {
-            console.warn('fx: expected "METHOD /url"', el);
-            return;
+            console.warn('fx: expected "METHOD /url"', fxString);
+            return null;
         }
 
         return { method, url };
@@ -33,7 +53,7 @@ var fx = (() => {
 
     async function handle(event) {
         const el = event.currentTarget;
-        const config = parse(el);
+        const config = parseElement(el);
         if (!config) return;
 
         event.preventDefault();
