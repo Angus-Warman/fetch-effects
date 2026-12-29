@@ -114,8 +114,6 @@ var fx = (() => {
         }
     }
 
-    window.fx = { process };
-
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", () => process(document));
     } else {
@@ -128,6 +126,7 @@ var fx = (() => {
 
     var api = {
         foo,
+        process,
     };
     return api;
 })();
