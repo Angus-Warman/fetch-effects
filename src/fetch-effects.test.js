@@ -5,6 +5,9 @@ import { JSDOM } from "jsdom";
 
 const source = readFileSync("./src/fetch-effects.js", "utf8");
 
+/**
+ * @param {string} method
+ */
 function setup(method) {
     const { window } = new JSDOM(
         `
@@ -17,20 +20,32 @@ function setup(method) {
         { url: "http://fx.test/", runScripts: "outside-only" },
     );
 
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
     const calls = [];
-    window.fetch = async (url, options) => {
-        calls.push({ url, options });
-        return {
-            status: 200,
-            text: async () => '<div id="result">saved</div>',
-        };
-    };
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ (async (/** @type {URL | RequestInfo} */ url, /** @type {RequestInit | undefined} */ options) => {
+            calls.push({ url, options });
+            return /** @type {Response} */ ({
+                status: 200,
+                text: async () => '<div id="result">saved</div>',
+            });
+        })
+    );
     window.eval(source);
     // process now rather than waiting for DOMContentLoaded
+    // @ts-ignore - fx is attached to window by the evaluated script
     window.fx.process(window.document);
 
-    const form = window.document.querySelector("form");
-    const submit = () => form.requestSubmit(form.querySelector("button"));
+    const form = /** @type {HTMLFormElement | null} */ (
+        window.document.querySelector("form")
+    );
+    const button = /** @type {HTMLButtonElement | null} */ (
+        window.document.querySelector("button")
+    );
+    const submit = () => {
+        if (!form || !button) throw new Error("missing form/button");
+        form.requestSubmit(button);
+    };
     const settle = () => new Promise((resolve) => setImmediate(resolve));
     return { window, calls, submit, settle };
 }
@@ -41,10 +56,13 @@ test("GET form puts fields and submitter in the query string", async () => {
     await settle();
 
     equal(calls.length, 1);
-    equal(calls[0].url.searchParams.get("title"), "milk & eggs");
-    equal(calls[0].url.searchParams.get("action"), "add");
-    equal(calls[0].options.body, undefined);
-    equal(window.document.getElementById("result").textContent, "saved");
+    const call = calls[0];
+    const url = call.url instanceof URL ? call.url : new URL(String(call.url));
+    equal(url.searchParams.get("title"), "milk & eggs");
+    equal(url.searchParams.get("action"), "add");
+    equal(call.options?.body, undefined);
+    const result = window.document.getElementById("result");
+    equal(result?.textContent, "saved");
 });
 
 test("POST form sends a urlencoded body", async () => {
@@ -52,9 +70,11 @@ test("POST form sends a urlencoded body", async () => {
     submit();
     await settle();
 
-    equal(calls[0].url.search, "");
-    equal(calls[0].options.method, "POST");
-    equal(calls[0].options.body.toString(), "title=milk+%26+eggs&action=add");
+    const call = calls[0];
+    const url = call.url instanceof URL ? call.url : new URL(String(call.url));
+    equal(url.search, "");
+    equal(call.options?.method, "POST");
+    equal(call.options?.body?.toString(), "title=milk+%26+eggs&action=add");
 });
 
 test("a second submit is dropped while busy", async () => {

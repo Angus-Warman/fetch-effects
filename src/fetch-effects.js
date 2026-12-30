@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @typedef {'get'|'head'|'post'|'put'|'delete'|'connect'|'options'|'trace'|'patch'} HttpVerb */
+/** @typedef {'GET'|'HEAD'|'POST'|'PUT'|'DELETE'|'CONNECT'|'OPTIONS'|'TRACE'|'PATCH'} HttpVerb */
 
 /**
  * @typedef {Object} FxAction
@@ -15,10 +15,16 @@ var fx = (() => {
     const SELECTOR = "button[fx], form[fx]";
     const bound = new WeakSet();
 
+    /**
+     * @param {HTMLElement} el
+     * @returns {FxAction | null}
+     */
     function parseElement(el) {
         const fxString = el.getAttribute("fx");
 
-        if (!fxString) return parse(fxString);
+        if (!fxString) return null; // error?
+
+        return parse(fxString);
     }
 
     /**
@@ -51,13 +57,13 @@ var fx = (() => {
             if (command) {
                 return {
                     command,
-                    method: "get", // TODO: Remove
+                    method: "GET", // TODO: Remove
                     url: "",
                 };
             }
         }
 
-        const method = /** @type HttpVerb */ (parts[0].toLowerCase());
+        const method = /** @type HttpVerb */ (parts[0].toUpperCase()); // TODO: check for type assertion
         const url = parts[1];
 
         if (!method || !url) {
@@ -69,9 +75,16 @@ var fx = (() => {
     }
 
     // Register root itself and any matching descendants
+    /**
+     * @param {Document | Element} root
+     */
     function process(root) {
-        const els = [...root.querySelectorAll(SELECTOR)];
-        if (root.matches?.(SELECTOR)) els.unshift(root);
+        const els = /** @type {HTMLElement[]} */ ([
+            ...root.querySelectorAll(SELECTOR),
+        ]);
+        if (root instanceof Element && root.matches(SELECTOR)) {
+            els.unshift(/** @type {HTMLElement} */ (root));
+        }
 
         for (const el of els) {
             if (bound.has(el)) continue;
@@ -83,8 +96,15 @@ var fx = (() => {
         }
     }
 
+    /**
+     * @param {Event} event
+     */
     async function handle(event) {
-        const el = event.currentTarget;
+        const el = /** @type {HTMLFormElement | HTMLButtonElement | null} */ (
+            event.currentTarget
+        );
+        if (!(el instanceof HTMLElement)) return;
+
         const config = parseElement(el);
         if (!config) return;
 
@@ -92,8 +112,14 @@ var fx = (() => {
         if (el.hasAttribute("fx-busy")) return; // drop double clicks/submits
         el.setAttribute("fx-busy", "");
 
+        const submitter =
+            event instanceof SubmitEvent &&
+            event.submitter instanceof HTMLElement
+                ? event.submitter
+                : null;
+
         try {
-            await request(el, config, event.submitter);
+            await request(el, config, submitter);
         } catch (error) {
             console.error("fx:", error);
             el.dispatchEvent(
@@ -107,17 +133,37 @@ var fx = (() => {
         }
     }
 
+    /**
+     * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
+     * @param {FxAction} config
+     * @param {HTMLElement | null} submitter
+     */
     async function request(el, { method, url }, submitter) {
         const target = new URL(url, document.baseURI);
-        const options = { method, headers: { "FX-Request": "true" } };
+        /** @type {RequestInit} */
+        const options = {
+            method,
+            headers: { "FX-Request": "true" },
+        };
 
         // A form sends its own fields; a button sends its name/value, if any
+        /** @type {FormData} */
         let data;
-        if (el.tagName === "FORM") {
-            data = new FormData(el, submitter);
+        if (el instanceof HTMLFormElement) {
+            data = new FormData(
+                el,
+                submitter instanceof HTMLButtonElement ||
+                    submitter instanceof HTMLInputElement
+                    ? submitter
+                    : undefined,
+            );
         } else {
             data = new FormData();
-            if (el.name) data.append(el.name, el.value);
+            if ("name" in el && "value" in el) {
+                const name = /** @type {string} */ (el.name);
+                const value = /** @type {string} */ (el.value);
+                if (name) data.append(name, value);
+            }
         }
 
         if (method === "GET" || method === "DELETE") {
@@ -127,9 +173,16 @@ var fx = (() => {
             }
         } else {
             options.body =
+                el instanceof HTMLFormElement &&
                 el.enctype === "multipart/form-data"
                     ? data
-                    : new URLSearchParams(data);
+                    : new URLSearchParams(
+                          /** @type {[string, string][]} */ (
+                              [...data].filter(
+                                  ([, value]) => typeof value === "string",
+                              )
+                          ),
+                      );
         }
 
         const response = await fetch(target, options);
@@ -139,12 +192,17 @@ var fx = (() => {
         swap(await response.text());
     }
 
+    /**
+     * @param {string} html
+     */
     function swap(html) {
         const template = document.createElement("template");
         template.innerHTML = html;
 
         for (const incoming of [...template.content.children]) {
-            const current = incoming.id && document.getElementById(incoming.id);
+            const current = incoming.id
+                ? document.getElementById(incoming.id)
+                : null;
             if (!current) {
                 console.warn("fx: no element to swap for", incoming);
                 continue;
@@ -155,9 +213,14 @@ var fx = (() => {
         }
     }
 
+    /**
+     * @param {Document | Element} root
+     */
     function openDialogs(root) {
-        const dialogs = [...root.querySelectorAll("dialog")];
-        if (root.matches("dialog")) dialogs.unshift(root);
+        const dialogs = /** @type {HTMLDialogElement[]} */ ([
+            ...root.querySelectorAll("dialog"),
+        ]);
+        if (root instanceof HTMLDialogElement) dialogs.unshift(root);
 
         for (const dialog of dialogs) {
             // showModal() throws on a dialog that is already open non-modally
