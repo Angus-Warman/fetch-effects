@@ -2,26 +2,30 @@
 
 /** @typedef {'GET'|'HEAD'|'POST'|'PUT'|'DELETE'|'CONNECT'|'OPTIONS'|'TRACE'|'PATCH'} HttpVerb */
 /** @typedef {'none'|'local'|'fetch'} ActionType */
+/** @typedef {'none'|'innerHTML'|'outerHTML'} SwapStyle */
 
 /**
  * @typedef {Object} FxAction
  * @property {ActionType} actionType
+ * @property {SwapStyle} swapStyle
  * @property {string} command
  * @property {HttpVerb} method
  * @property {string} url
+ * @property {boolean} jsonEncode
+ * @property {string} intoID
+ * @property {string[]} includeFrom
  */
 
 var fx = (() => {
     "use strict";
 
-    const SELECTOR = "button[fx], form[fx]";
-    const bound = new WeakSet();
+    const fxAttrSelector = "[fx]";
 
     /**
      * @param {HTMLElement} el
      * @returns {FxAction | null}
      */
-    function parseElement(el) {
+    function parseAction(el) {
         const fxString = el.getAttribute("fx");
 
         if (!fxString) return null; // error?
@@ -49,9 +53,13 @@ var fx = (() => {
     function parse(fxString) {
         const action = {
             actionType: /** @type ActionType */ ("none"),
+            swapStyle: /** @type SwapStyle */ ("none"),
             method: /** @type HttpVerb */ ("GET"),
             command: "",
             url: "",
+            jsonEncode: false,
+            intoID: "",
+            includeFrom: [],
         };
 
         const parts = fxString.split(" ");
@@ -89,17 +97,18 @@ var fx = (() => {
     /**
      * @param {Document | Element} root
      */
-    function process(root) {
+    function register(root) {
         const els = /** @type {HTMLElement[]} */ ([
-            ...root.querySelectorAll(SELECTOR),
+            ...root.querySelectorAll(fxAttrSelector),
         ]);
-        if (root instanceof Element && root.matches(SELECTOR)) {
+        if (root instanceof Element && root.matches(fxAttrSelector)) {
             els.unshift(/** @type {HTMLElement} */ (root));
         }
 
         for (const el of els) {
-            if (bound.has(el)) continue;
-            bound.add(el);
+            if (el.hasAttribute("fx-registered")) continue;
+            el.setAttribute("fx-registered", "");
+
             el.addEventListener(
                 el.tagName === "FORM" ? "submit" : "click",
                 handle,
@@ -108,16 +117,30 @@ var fx = (() => {
     }
 
     /**
+     * @param {FxAction} action
+     */
+    function runCommand(action) {
+        switch (action.command) {
+            case "close":
+                // TODO: Close open modal
+                return;
+        }
+    }
+
+    /**
      * @param {Event} event
      */
     async function handle(event) {
-        const el = /** @type {HTMLFormElement | HTMLButtonElement | null} */ (
-            event.currentTarget
-        );
+        const el = event.currentTarget;
         if (!(el instanceof HTMLElement)) return;
 
-        const config = parseElement(el);
-        if (!config) return;
+        const action = parseAction(el);
+        if (!action) return;
+
+        if (action.actionType == "local") {
+            runCommand(action);
+            return;
+        }
 
         event.preventDefault();
         if (el.hasAttribute("fx-busy")) return; // drop double clicks/submits
@@ -130,7 +153,7 @@ var fx = (() => {
                 : null;
 
         try {
-            await request(el, config, submitter);
+            await request(el, action, submitter);
         } catch (error) {
             console.error("fx:", error);
             el.dispatchEvent(
@@ -145,11 +168,29 @@ var fx = (() => {
     }
 
     /**
+     * @typedef {Object} FxRequest
+     * @param {FxAction} action
+     */
+
+    /**
+     * @param {HTMLElement} el
+     * @param {FxAction} action
+     * @returns {FxRequest} request
+     */
+    function buildRequest(el, action) {
+        return {
+            action,
+        };
+    }
+
+    /**
      * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
-     * @param {FxAction} config
+     * @param {FxAction} action
      * @param {HTMLElement | null} submitter
      */
-    async function request(el, { method, url }, submitter) {
+    async function request(el, action, submitter) {
+        const { method, url } = action;
+
         const target = new URL(url, document.baseURI);
         /** @type {RequestInit} */
         const options = {
@@ -196,6 +237,7 @@ var fx = (() => {
                       );
         }
 
+        // TODO: Add try/catch
         const response = await fetch(target, options);
         if (response.status === 204 || response.status === 304) return;
 
@@ -219,7 +261,7 @@ var fx = (() => {
                 continue;
             }
             current.replaceWith(incoming);
-            process(incoming);
+            register(incoming);
             openDialogs(incoming);
         }
     }
@@ -241,9 +283,9 @@ var fx = (() => {
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", () => process(document));
+        document.addEventListener("DOMContentLoaded", () => register(document));
     } else {
-        process(document);
+        register(document);
     }
 
     const _internal = {
@@ -251,7 +293,7 @@ var fx = (() => {
     };
 
     var api = {
-        process,
+        register,
         _internal,
     };
 

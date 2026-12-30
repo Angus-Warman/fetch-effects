@@ -45,9 +45,7 @@ function setupForm(method) {
         }
     );
     window.eval(source);
-    // process now rather than waiting for DOMContentLoaded
-    // @ts-ignore - fx is attached to window by the evaluated script
-    window.fx.process(window.document);
+    window.fx.register(window.document);
 
     const form = /** @type {HTMLFormElement | null} */ (
         window.document.querySelector("form")
@@ -104,3 +102,5 @@ test("parse simple 'close' command", () => {
     const action = fx._internal.parse("close");
     notEqual(action, null);
 });
+
+test("");
