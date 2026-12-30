@@ -1,9 +1,15 @@
 import { test } from "node:test";
-import { equal } from "node:assert/strict";
+import { equal, notEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 
 const source = readFileSync("./src/fetch-effects.js", "utf8");
+const { window } = new JSDOM(``, {
+    url: "http://fx.test/",
+    runScripts: "outside-only",
+});
+window.eval(source);
+const fx = window.fx;
 
 /**
  * @param {string} method
@@ -23,13 +29,16 @@ function setup(method) {
     /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
     const calls = [];
     window.fetch = /** @type {typeof fetch} */ (
-        /** @unknown */ (async (/** @type {URL | RequestInfo} */ url, /** @type {RequestInit | undefined} */ options) => {
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
             calls.push({ url, options });
             return /** @type {Response} */ ({
                 status: 200,
                 text: async () => '<div id="result">saved</div>',
             });
-        })
+        }
     );
     window.eval(source);
     // process now rather than waiting for DOMContentLoaded
@@ -84,4 +93,9 @@ test("a second submit is dropped while busy", async () => {
     await settle();
 
     equal(calls.length, 1);
+});
+
+test("parse simple 'close' command", () => {
+    const action = fx._internal.parse("close");
+    notEqual(action, null);
 });

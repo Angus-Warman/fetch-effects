@@ -1,9 +1,11 @@
 // @ts-check
 
 /** @typedef {'GET'|'HEAD'|'POST'|'PUT'|'DELETE'|'CONNECT'|'OPTIONS'|'TRACE'|'PATCH'} HttpVerb */
+/** @typedef {'none'|'local'|'fetch'} ActionType */
 
 /**
  * @typedef {Object} FxAction
+ * @property {ActionType} actionType
  * @property {string} command
  * @property {HttpVerb} method
  * @property {string} url
@@ -45,6 +47,13 @@ var fx = (() => {
      * @returns {FxAction | null}
      */
     function parse(fxString) {
+        const action = {
+            actionType: /** @type ActionType */ ("none"),
+            method: /** @type HttpVerb */ ("GET"),
+            command: "",
+            url: "",
+        };
+
         const parts = fxString.split(" ");
 
         if (parts.length < 1) {
@@ -55,11 +64,9 @@ var fx = (() => {
         if (parts.length < 2) {
             const command = isCommand(parts[0]);
             if (command) {
-                return {
-                    command,
-                    method: "GET", // TODO: Remove
-                    url: "",
-                };
+                action.actionType = "local";
+                action.command = command;
+                return action;
             }
         }
 
@@ -71,7 +78,11 @@ var fx = (() => {
             return null;
         }
 
-        return { command: "", method, url };
+        action.actionType = "fetch";
+        action.method = method;
+        action.url = url;
+
+        return action;
     }
 
     // Register root itself and any matching descendants
@@ -235,13 +246,14 @@ var fx = (() => {
         process(document);
     }
 
-    const foo = () => {
-        console.log("bar");
+    const _internal = {
+        parse,
     };
 
     var api = {
-        foo,
         process,
+        _internal,
     };
+
     return api;
 })();
