@@ -1,7 +1,10 @@
 // @ts-check
 
+/** @typedef {'get'|'head'|'post'|'put'|'delete'|'connect'|'options'|'trace'|'patch'} HttpVerb */
+
 /**
  * @typedef {Object} FxAction
+ * @property {string} command
  * @property {HttpVerb} method
  * @property {string} url
  */
@@ -19,13 +22,42 @@ var fx = (() => {
     }
 
     /**
+     * @param {string} part
+     */
+    function isCommand(part) {
+        switch (part) {
+            case "close":
+                return part;
+        }
+
+        return "";
+    }
+
+    /**
      *
      * @param {string} fxString
      * @returns {FxAction | null}
      */
     function parse(fxString) {
         const parts = fxString.split(" ");
-        const method = parts[0];
+
+        if (parts.length < 1) {
+            console.warn("fx: empty string");
+            return null;
+        }
+
+        if (parts.length < 2) {
+            const command = isCommand(parts[0]);
+            if (command) {
+                return {
+                    command,
+                    method: "get", // TODO: Remove
+                    url: "",
+                };
+            }
+        }
+
+        const method = /** @type HttpVerb */ (parts[0].toLowerCase());
         const url = parts[1];
 
         if (!method || !url) {
@@ -33,7 +65,7 @@ var fx = (() => {
             return null;
         }
 
-        return { method, url };
+        return { command: "", method, url };
     }
 
     // Register root itself and any matching descendants
