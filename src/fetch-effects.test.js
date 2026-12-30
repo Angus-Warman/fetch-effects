@@ -16,12 +16,12 @@ function setupWindow(html = "") {
 }
 
 /**
- * @param {string} method
+ * @param {string} fxString
  */
-function setupForm(method) {
+function setupForm(fxString) {
     const { window } = new JSDOM(
         `
-    <form id="f" fx="${method} /todos">
+    <form id="f" fx="${fxString}">
       <input name="title" value="milk & eggs">
       <button name="action" value="add">Add</button>
     </form>
@@ -62,7 +62,7 @@ function setupForm(method) {
 }
 
 test("GET form puts fields and submitter in the query string", async () => {
-    const { window, calls, submit, settle } = setupForm("GET");
+    const { window, calls, submit, settle } = setupForm("GET /todos");
     submit();
     await settle();
 
@@ -77,7 +77,7 @@ test("GET form puts fields and submitter in the query string", async () => {
 });
 
 test("POST form sends a urlencoded body", async () => {
-    const { calls, submit, settle } = setupForm("POST");
+    const { calls, submit, settle } = setupForm("POST /todos");
     submit();
     await settle();
 
@@ -88,8 +88,22 @@ test("POST form sends a urlencoded body", async () => {
     equal(call.options?.body?.toString(), "title=milk+%26+eggs&action=add");
 });
 
+test("POST form with json encodes the body as JSON", async () => {
+    const { calls, submit, settle } = setupForm("POST /todos json");
+    submit();
+    await settle();
+
+    const call = calls[0];
+    const headers = new Headers(call.options?.headers);
+    equal(headers.get("Content-Type"), "application/json");
+    equal(
+        call.options?.body,
+        JSON.stringify({ title: "milk & eggs", action: "add" }),
+    );
+});
+
 test("a second submit is dropped while busy", async () => {
-    const { calls, submit, settle } = setupForm("POST");
+    const { calls, submit, settle } = setupForm("POST /todos");
     submit();
     submit();
     await settle();
@@ -102,5 +116,3 @@ test("parse simple 'close' command", () => {
     const action = fx._internal.parse("close");
     notEqual(action, null);
 });
-
-test("");

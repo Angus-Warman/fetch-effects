@@ -89,6 +89,7 @@ var fx = (() => {
         action.actionType = "fetch";
         action.method = method;
         action.url = url;
+        action.jsonEncode = parts.some((part) => part.toLowerCase() === "json");
 
         return action;
     }
@@ -169,27 +170,18 @@ var fx = (() => {
 
     /**
      * @typedef {Object} FxRequest
-     * @param {FxAction} action
+     * @property {URL} url
+     * @property {RequestInit} options
      */
 
     /**
      * @param {HTMLElement} el
      * @param {FxAction} action
+     * @param {HTMLElement | null} submitter
      * @returns {FxRequest} request
      */
-    function buildRequest(el, action) {
-        return {
-            action,
-        };
-    }
-
-    /**
-     * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
-     * @param {FxAction} action
-     * @param {HTMLElement | null} submitter
-     */
-    async function request(el, action, submitter) {
-        const { method, url } = action;
+    function buildRequest(el, action, submitter) {
+        const { method, url, jsonEncode } = action;
 
         const target = new URL(url, document.baseURI);
         /** @type {RequestInit} */
@@ -198,24 +190,10 @@ var fx = (() => {
             headers: { "FX-Request": "true" },
         };
 
-        // A form sends its own fields; a button sends its name/value, if any
         /** @type {FormData} */
-        let data;
+        let data = new FormData();
         if (el instanceof HTMLFormElement) {
-            data = new FormData(
-                el,
-                submitter instanceof HTMLButtonElement ||
-                    submitter instanceof HTMLInputElement
-                    ? submitter
-                    : undefined,
-            );
-        } else {
-            data = new FormData();
-            if ("name" in el && "value" in el) {
-                const name = /** @type {string} */ (el.name);
-                const value = /** @type {string} */ (el.value);
-                if (name) data.append(name, value);
-            }
+            data = new FormData(el, submitter);
         }
 
         if (method === "GET" || method === "DELETE") {
@@ -223,6 +201,17 @@ var fx = (() => {
                 if (typeof value === "string")
                     target.searchParams.append(key, value);
             }
+        } else if (jsonEncode) {
+            /** @type {Record<string, string>} */
+            const body = {};
+            for (const [key, value] of data) {
+                if (typeof value === "string") body[key] = value;
+            }
+            options.headers = /** @type {HeadersInit} */ ({
+                ...options.headers,
+                "Content-Type": "application/json",
+            });
+            options.body = JSON.stringify(body);
         } else {
             options.body =
                 el instanceof HTMLFormElement &&
@@ -237,8 +226,19 @@ var fx = (() => {
                       );
         }
 
+        return { url: target, options };
+    }
+
+    /**
+     * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
+     * @param {FxAction} action
+     * @param {HTMLElement | null} submitter
+     */
+    async function request(el, action, submitter) {
+        const { url, options } = buildRequest(el, action, submitter);
+
         // TODO: Add try/catch
-        const response = await fetch(target, options);
+        const response = await fetch(url, options);
         if (response.status === 204 || response.status === 304) return;
 
         // Like htmx 4, error responses are swapped too (e.g. validation messages)
