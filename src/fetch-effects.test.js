@@ -4,17 +4,21 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 
 const source = readFileSync("./src/fetch-effects.js", "utf8");
-const { window } = new JSDOM(``, {
-    url: "http://fx.test/",
-    runScripts: "outside-only",
-});
-window.eval(source);
-const fx = window.fx;
+
+function setupWindow(html = "") {
+    const { window } = new JSDOM(html, {
+        url: "http://fx.test/",
+        runScripts: "outside-only",
+    });
+    window.eval(source);
+    const fx = /** @type {typeof globalThis.fx} */ (window.fx);
+    return { window, fx };
+}
 
 /**
  * @param {string} method
  */
-function setup(method) {
+function setupForm(method) {
     const { window } = new JSDOM(
         `
     <form id="f" fx="${method} /todos">
@@ -60,7 +64,7 @@ function setup(method) {
 }
 
 test("GET form puts fields and submitter in the query string", async () => {
-    const { window, calls, submit, settle } = setup("GET");
+    const { window, calls, submit, settle } = setupForm("GET");
     submit();
     await settle();
 
@@ -75,7 +79,7 @@ test("GET form puts fields and submitter in the query string", async () => {
 });
 
 test("POST form sends a urlencoded body", async () => {
-    const { calls, submit, settle } = setup("POST");
+    const { calls, submit, settle } = setupForm("POST");
     submit();
     await settle();
 
@@ -87,7 +91,7 @@ test("POST form sends a urlencoded body", async () => {
 });
 
 test("a second submit is dropped while busy", async () => {
-    const { calls, submit, settle } = setup("POST");
+    const { calls, submit, settle } = setupForm("POST");
     submit();
     submit();
     await settle();
@@ -96,6 +100,7 @@ test("a second submit is dropped while busy", async () => {
 });
 
 test("parse simple 'close' command", () => {
+    const { fx } = setupWindow();
     const action = fx._internal.parse("close");
     notEqual(action, null);
 });
