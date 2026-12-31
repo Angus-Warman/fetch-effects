@@ -44,26 +44,17 @@ function html(res, body, status = 200) {
 }
 
 async function file(res, path, type) {
-    const fullPath = resolve(import.meta.dirname, path);
     try {
-        const info = await stat(fullPath);
-        if (!info.isFile()) return send(res, 404, "Not Found");
-
-        res.writeHead(200, {
-            "Content-Type":
-                type ??
-                TYPES[extname(path).toLowerCase()] ??
-                "application/octet-stream",
-            "Content-Length": info.size,
-        });
-        pipeline(createReadStream(fullPath), res, (err) => {
-            if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE")
-                console.error(err);
-        });
+        send(
+            res,
+            await readFile(resolve(import.meta.dirname, path)),
+            200,
+            type,
+        );
     } catch (err) {
-        if (err.code === "ENOENT") return send(res, 404, "Not Found");
+        if (err.code === "ENOENT") return send(res, "Not Found", 404);
         console.error(err);
-        send(res, 500, "Internal Server Error");
+        send(res, "Internal Server Error", 500);
     }
 }
 
