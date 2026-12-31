@@ -5,3 +5,4 @@ Done
 - "POST /submit json" where an included element is a file should be a warning
 - If zero elements are fx-parsed, print a warning to console
 - fx.includeHeader() for tokens etc
+- "close" local command

@@ -227,3 +227,23 @@ test("parse simple 'close' command", () => {
     const action = fx._internal.parse("close");
     notEqual(action, null);
 });
+
+test("close command closes the enclosing dialog", () => {
+    const { window, fx } = setupWindow(`
+        <dialog id="modal">
+            <button id="close" fx="close">Close</button>
+        </dialog>
+    `);
+    const dialog = /** @type {HTMLDialogElement} */ (
+        window.document.getElementById("modal")
+    );
+    dialog.setAttribute("open", "");
+    fx.register(window.document);
+
+    const button = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("close")
+    );
+    button.click();
+
+    equal(dialog.hasAttribute("open"), false);
+});

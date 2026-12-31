@@ -5,13 +5,94 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="color-scheme" content="dark light" />
+        <link rel=stylesheet href=https://unpkg.com/missing.css@1.3.0>
         <script src="fetch-effects.js"></script>
     </head>
 
     <body>
         <main>
-            <button fx="GET /ping into #ping-response">Ping</button>
-            <div id="ping-response"></div>
+            <h1>fetch-effects</h1>
+
+            <section>
+                <button fx="GET /ping">GET /ping</button>
+                <p>(id "ping-result" in response)</p>
+                <div id="ping-result">id = "ping-result"</div>
+            </section>
+
+            <section>
+                <button fx="GET /foo into #foo-result">GET /foo into #foo-result</button>
+                <div id="foo-result">id = "foo-result"</div>
+            </section>
+
+            <section>
+                <h2>POST form with include #option</h2>
+                <form fx="POST /todos into #todo-result include #option">
+                    <label>
+                        Title
+                        <input name="title" value="milk &amp; eggs" />
+                    </label>
+                    <button name="action" value="add">Add todo</button>
+                </form>
+                <div id="option">
+                    <label>
+                        Priority
+                        <select name="priority">
+                            <option value="low">low</option>
+                            <option value="normal" selected>normal</option>
+                            <option value="high">high</option>
+                        </select>
+                    </label>
+                    <label>
+                        <input type="checkbox" name="urgent" value="yes" />
+                        Urgent
+                    </label>
+                </div>
+                <div id="todo-result" class="output">id = "todo-result"</div>
+            </section>
+
+            <section>
+                <h2>POST JSON request</h2>
+                <form fx="POST /echo json into #json-result">
+                    <label>
+                        Message
+                        <input name="message" value="Hello from fx" />
+                    </label>
+                    <label>
+                        Count
+                        <input name="count" type="number" value="3" />
+                    </label>
+                    <button name="source" value="json-demo">Send JSON</button>
+                </form>
+                <div id="json-result">id = "json-result"</div>
+            </section>
+
+            <section>
+                <h2>Modal dialog with the close command</h2>
+                <button fx="GET /modal into #dialog-slot">Open modal</button>
+                <div id="dialog-slot"></div>
+            </section>
+
+            <section>
+                <h2>Swap styles</h2>
+                <p>
+                    <button fx="GET /fragment">
+                        Replace by matching id (default)
+                    </button>
+                    <button fx="GET /replace into #replace-me outerHTML">
+                        into #id with outerHTML
+                    </button>
+                </p>
+                <div id="fragment-target" class="output">
+                    Original fragment target
+                </div>
+                <div id="replace-me" class="output">
+                    Original outerHTML target
+                </div>
+            </section>
         </main>
+
+        <script>
+            fx.includeHeader("RequestVerificationToken", "demo-token-123");
+        </script>
     </body>
 </html>

@@ -173,12 +173,22 @@ var fx = (() => {
 
     /**
      * @param {FxAction} action
+     * @param {HTMLElement} el
      */
-    function runCommand(action) {
+    function runCommand(action, el) {
         switch (action.command) {
-            case "close":
-                // TODO: Close open modal
+            case "close": {
+                const dialog =
+                    el.closest("dialog") ??
+                    document.querySelector("dialog[open]");
+                if (!dialog) {
+                    console.warn("fx: no open dialog to close");
+                    return;
+                }
+                if (typeof dialog.close === "function") dialog.close();
+                else dialog.removeAttribute("open");
                 return;
+            }
         }
     }
 
@@ -193,7 +203,8 @@ var fx = (() => {
         if (!action) return;
 
         if (action.actionType == "local") {
-            runCommand(action);
+            event.preventDefault();
+            runCommand(action, el);
             return;
         }
 

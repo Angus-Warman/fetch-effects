@@ -35,19 +35,134 @@ function route(endpoint, file, type) {
 route("/", "index.html");
 route("/fetch-effects.js", "../src/fetch-effects.js");
 
+function escapeHtml(value) {
+    return String(value).replace(
+        /[&<>"']/g,
+        (char) =>
+            ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+            })[char] ?? char,
+    );
+}
+
 function send(res, status, message, headers = {}) {
     res.writeHead(status, { "Content-Type": TYPES[".txt"], ...headers });
     res.end(message);
 }
 
-function sendBody(res, body) {
-    res.writeHead(200);
+function html(res, body, status = 200) {
+    res.writeHead(status, { "Content-Type": TYPES[".html"] });
     res.end(body);
 }
 
+async function readBody(req) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    return Buffer.concat(chunks).toString("utf8");
+}
+
 const server = createServer(async (req, res) => {
-    if (req.url == "/ping") {
-        return sendBody(res, "<div>pong</div>");
+    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+
+    if (path === "/ping" && req.method === "GET") {
+        return html(
+            res,
+            `<span id="ping-result">pong at ${new Date().toLocaleTimeString()}</span>`,
+        );
+    }
+
+    if (path == "/foo") {
+        return html(
+            res,
+            `<span id="foo-result">bar at ${new Date().toLocaleTimeString()}</span>`,
+        );
+    }
+
+    if (path === "/todos" && req.method === "POST") {
+        const body = await readBody(req);
+        const type = (req.headers["content-type"] ?? "").split(";")[0];
+        /** @type {Record<string, unknown>} */
+        let fields = {};
+        if (type === "application/json") {
+            try {
+                fields = JSON.parse(body);
+            } catch {
+                return html(res, "<p>Invalid JSON body</p>", 400);
+            }
+        } else {
+            for (const [key, value] of new URLSearchParams(body)) {
+                fields[key] = value;
+            }
+        }
+
+        const token = req.headers["requestverificationtoken"] ?? "(missing)";
+        const items = Object.entries(fields)
+            .map(
+                ([key, value]) =>
+                    `<code>${escapeHtml(key)}</code> = ${escapeHtml(
+                        JSON.stringify(value),
+                    )}`,
+            )
+            .join("<br />");
+        return html(
+            res,
+            `<p>Saved todo from form body:</p><p>${items || "(no fields)"}</p>
+             <p>RequestVerificationToken: <code>${escapeHtml(token)}</code></p>`,
+        );
+    }
+
+    if (path === "/echo" && req.method === "POST") {
+        const body = await readBody(req);
+        let data;
+        try {
+            data = JSON.parse(body);
+        } catch {
+            return html(res, "<p>Invalid JSON body</p>", 400);
+        }
+        const token = req.headers["requestverificationtoken"] ?? "(missing)";
+        return html(
+            res,
+            `<p>Received JSON (Content-Type: <code>${escapeHtml(
+                req.headers["content-type"] ?? "(none)",
+            )}</code>):</p>
+             <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
+             <p>RequestVerificationToken: <code>${escapeHtml(token)}</code></p>`,
+        );
+    }
+
+    if (path === "/modal" && req.method === "GET") {
+        return html(
+            res,
+            `<dialog id="demo-dialog">
+                <h2>Demo modal</h2>
+                <p>This dialog was opened automatically by <code>fx</code>.</p>
+                <form method="dialog">
+                    <button fx="close">Close</button>
+                </form>
+            </dialog>`,
+        );
+    }
+
+    if (path === "/fragment" && req.method === "GET") {
+        return html(
+            res,
+            `<div id="fragment-target" class="output">
+                Replaced by matching <code>id</code> at ${new Date().toLocaleTimeString()}.
+            </div>`,
+        );
+    }
+
+    if (path === "/replace" && req.method === "GET") {
+        return html(
+            res,
+            `<div id="replace-me" class="output">
+                Replaced with <code>outerHTML</code> at ${new Date().toLocaleTimeString()}.
+            </div>`,
+        );
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -55,7 +170,6 @@ const server = createServer(async (req, res) => {
     }
 
     // Drop the query string before matching
-    const path = req.url.split("?")[0];
     const match = routes.get(path);
     if (!match) return send(res, 404, "Not Found");
 
