@@ -1,23 +1,8 @@
 import { createServer } from "node:http";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { extname, resolve } from "node:path";
-import { pipeline } from "node:stream";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 const PORT = process.env.PORT || 3000;
-
-const TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".mjs": "text/javascript; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".txt": "text/plain; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".ico": "image/x-icon",
-};
 
 function escapeHtml(value) {
     return String(value).replace(
@@ -34,27 +19,27 @@ function escapeHtml(value) {
 }
 
 function send(res, status, message, headers = {}) {
-    res.writeHead(status, { "Content-Type": TYPES[".txt"], ...headers });
+    res.writeHead(status, {
+        "Content-Type": "text/plain; charset=utf-8",
+        ...headers,
+    });
     res.end(message);
 }
 
 function html(res, body, status = 200) {
-    res.writeHead(status, { "Content-Type": TYPES[".html"] });
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
     res.end(body);
 }
 
 async function file(res, path, type) {
     try {
-        send(
-            res,
-            await readFile(resolve(import.meta.dirname, path)),
-            200,
-            type,
-        );
+        const body = await readFile(resolve(import.meta.dirname, path));
+        res.writeHead(200, { "Content-Type": type });
+        res.end(body);
     } catch (err) {
-        if (err.code === "ENOENT") return send(res, "Not Found", 404);
+        if (err.code === "ENOENT") return send(res, 404, "Not Found");
         console.error(err);
-        send(res, "Internal Server Error", 500);
+        send(res, 500, "Internal Server Error");
     }
 }
 
@@ -70,10 +55,14 @@ const server = createServer(async (req, res) => {
 
     switch (methodPath) {
         case "GET /":
-            return file(res, "index.html");
+            return file(res, "index.html", "text/html; charset=utf-8");
 
         case "GET /fetch-effects.js":
-            return file(res, "../src/fetch-effects.js");
+            return file(
+                res,
+                "../src/fetch-effects.js",
+                "text/javascript; charset=utf-8",
+            );
 
         case "GET /ping":
             return html(
@@ -146,6 +135,27 @@ const server = createServer(async (req, res) => {
                     <button fx="close">fx="close"</button>
                 </dialog>`,
             );
+
+        case "GET /sse": {
+            res.writeHead(200, {
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+                Connection: "keep-alive",
+            });
+
+            let count = 0;
+            const sendMessage = () => {
+                count++;
+                const time = new Date().toLocaleTimeString();
+                res.write(
+                    `data: <span>SSE message ${count} at ${time}</span>\n\n`,
+                );
+            };
+            sendMessage();
+            const timer = setInterval(sendMessage, 1000);
+            res.on("close", () => clearInterval(timer));
+            return;
+        }
 
         default:
             return send(res, 404, "Not Found");
