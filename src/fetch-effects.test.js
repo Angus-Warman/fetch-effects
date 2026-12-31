@@ -111,6 +111,106 @@ test("a second submit is dropped while busy", async () => {
     equal(calls.length, 1);
 });
 
+test("include #id adds fields from that element to the request", async () => {
+    const { window, calls, submit, settle } = setupForm(
+        "POST /todos include #option",
+    );
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div id="option"><input name="extra" value="yes"></div>`,
+    );
+    submit();
+    await settle();
+
+    const call = calls[0];
+    equal(
+        call.options?.body?.toString(),
+        "title=milk+%26+eggs&action=add&extra=yes",
+    );
+});
+
+test("into #id swaps response into that element using innerHTML", async () => {
+    const { window } = setupWindow();
+    const button = window.document.createElement("button");
+    button.setAttribute("fx", "GET /ping into #response");
+    button.textContent = "Ping";
+    window.document.body.append(button);
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div id="response">old</div>`,
+    );
+
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () =>
+            /** @type {Response} */ ({
+                status: 200,
+                text: async () => "<p>pong</p>",
+            })
+    );
+    window.fx.register(window.document);
+    button.click();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(window.document.getElementById("response")?.innerHTML, "<p>pong</p>");
+});
+
+test("JSON request warns when a file is included", async () => {
+    const { window, calls, submit, settle } = setupForm(
+        "POST /todos include #option json",
+    );
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div id="option"><input type="file" name="upload"></div>`,
+    );
+    const fileInput = /** @type {HTMLInputElement} */ (
+        window.document.querySelector('input[type="file"]')
+    );
+    Object.defineProperty(fileInput, "files", {
+        value: [new window.File(["data"], "test.txt")],
+    });
+    /** @type {string[]} */
+    const warnings = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => warnings.push(String(message));
+    window.console.warn = /** @type {typeof console.warn} */ (capture);
+    submit();
+    await settle();
+
+    const call = calls[0];
+    equal(
+        call.options?.body,
+        JSON.stringify({ title: "milk & eggs", action: "add" }),
+    );
+    equal(
+        warnings.some((warning) => warning.includes("upload")),
+        true,
+    );
+});
+
+test("registering an empty document warns and calls help", () => {
+    const { window, fx } = setupWindow();
+    /** @type {string[]} */
+    const warnings = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => warnings.push(String(message));
+    window.console.warn = /** @type {typeof console.warn} */ (capture);
+    fx.register(window.document);
+    notEqual(typeof fx.help, "undefined");
+    equal(warnings.length > 0, true);
+});
+
+test("parse into and include options", () => {
+    const { fx } = setupWindow();
+    const action = fx._internal.parse(
+        "POST /submit into #response outerHTML include #option json",
+    );
+    notEqual(action, null);
+    equal(action?.intoID, "response");
+    equal(action?.swapStyle, "outerHTML");
+    equal(action?.includeFrom[0], "option");
+    equal(action?.jsonEncode, true);
+});
+
 test("parse simple 'close' command", () => {
     const { fx } = setupWindow();
     const action = fx._internal.parse("close");

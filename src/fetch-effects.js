@@ -51,6 +51,7 @@ var fx = (() => {
      * @returns {FxAction | null}
      */
     function parse(fxString) {
+        /** @type {FxAction} */
         const action = {
             actionType: /** @type ActionType */ ("none"),
             swapStyle: /** @type SwapStyle */ ("none"),
@@ -89,7 +90,37 @@ var fx = (() => {
         action.actionType = "fetch";
         action.method = method;
         action.url = url;
-        action.jsonEncode = parts.some((part) => part.toLowerCase() === "json");
+
+        for (let i = 2; i < parts.length; i++) {
+            const part = parts[i];
+            const lower = part.toLowerCase();
+
+            if (lower === "json") {
+                action.jsonEncode = true;
+            } else if (lower === "innerhtml") {
+                action.swapStyle = "innerHTML";
+            } else if (lower === "outerhtml") {
+                action.swapStyle = "outerHTML";
+            } else if (lower === "into") {
+                const target = parts[++i];
+                if (target?.startsWith("#") && target.length > 1) {
+                    action.intoID = target.slice(1);
+                } else {
+                    console.warn('fx: expected "into #id"', fxString);
+                }
+            } else if (lower === "include") {
+                let found = false;
+                while (parts[i + 1]?.startsWith("#") && parts[i + 1].length > 1) {
+                    action.includeFrom.push(parts[++i].slice(1));
+                    found = true;
+                }
+                if (!found) console.warn('fx: expected "include #id"', fxString);
+            }
+        }
+
+        if (action.intoID && action.swapStyle === "none") {
+            action.swapStyle = "innerHTML";
+        }
 
         return action;
     }
@@ -106,6 +137,11 @@ var fx = (() => {
             els.unshift(/** @type {HTMLElement} */ (root));
         }
 
+        if (root instanceof Document && els.length === 0) {
+            console.warn("fx: no elements with an fx attribute were found");
+            help();
+        }
+
         for (const el of els) {
             if (el.hasAttribute("fx-registered")) continue;
             el.setAttribute("fx-registered", "");
@@ -115,6 +151,12 @@ var fx = (() => {
                 handle,
             );
         }
+    }
+
+    function help() {
+        console.info(
+            'fx: usage: fx="METHOD /url [into #id] [include #id] [json]"',
+        );
     }
 
     /**
@@ -169,6 +211,60 @@ var fx = (() => {
     }
 
     /**
+     * Collect form controls from an element into FormData.
+     * @param {HTMLElement} source
+     * @returns {FormData}
+     */
+    function collectData(source) {
+        if (source instanceof HTMLFormElement) return new FormData(source);
+
+        const data = new FormData();
+        /** @type {(HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]} */
+        const controls = [];
+        if (
+            source instanceof HTMLInputElement ||
+            source instanceof HTMLSelectElement ||
+            source instanceof HTMLTextAreaElement
+        ) {
+            controls.push(source);
+        } else {
+            controls.push(
+                .../** @type {(HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]} */ (
+                    [...source.querySelectorAll("input, select, textarea")]
+                ),
+            );
+        }
+
+        for (const control of controls) {
+            if (!control.name || control.disabled) continue;
+
+            if (control instanceof HTMLInputElement) {
+                if (
+                    (control.type === "checkbox" || control.type === "radio") &&
+                    !control.checked
+                ) {
+                    continue;
+                }
+                if (control.type === "file") {
+                    if (control.files) {
+                        for (const file of control.files)
+                            data.append(control.name, file);
+                    }
+                } else {
+                    data.append(control.name, control.value);
+                }
+            } else if (control instanceof HTMLSelectElement) {
+                for (const option of control.selectedOptions)
+                    data.append(control.name, option.value);
+            } else {
+                data.append(control.name, control.value);
+            }
+        }
+
+        return data;
+    }
+
+    /**
      * @typedef {Object} FxRequest
      * @property {URL} url
      * @property {RequestInit} options
@@ -181,7 +277,7 @@ var fx = (() => {
      * @returns {FxRequest} request
      */
     function buildRequest(el, action, submitter) {
-        const { method, url, jsonEncode } = action;
+        const { method, url, jsonEncode, includeFrom } = action;
 
         const target = new URL(url, document.baseURI);
         /** @type {RequestInit} */
@@ -193,7 +289,28 @@ var fx = (() => {
         /** @type {FormData} */
         let data = new FormData();
         if (el instanceof HTMLFormElement) {
-            data = new FormData(el, submitter);
+            data = new FormData(
+                el,
+                submitter instanceof HTMLButtonElement ||
+                    submitter instanceof HTMLInputElement
+                    ? submitter
+                    : undefined,
+            );
+        } else if ("name" in el && "value" in el) {
+            const name = /** @type {string} */ (el.name);
+            const value = /** @type {string} */ (el.value);
+            if (name) data.append(name, value);
+        }
+
+        for (const id of includeFrom) {
+            const source = document.getElementById(id);
+            if (!source) {
+                console.warn(`fx: no element to include for #${id}`);
+                continue;
+            }
+            for (const [key, value] of collectData(source)) {
+                data.append(key, value);
+            }
         }
 
         if (method === "GET" || method === "DELETE") {
@@ -205,7 +322,13 @@ var fx = (() => {
             /** @type {Record<string, string>} */
             const body = {};
             for (const [key, value] of data) {
-                if (typeof value === "string") body[key] = value;
+                if (typeof value === "string") {
+                    body[key] = value;
+                } else {
+                    console.warn(
+                        `fx: cannot include file "${key}" in a JSON request`,
+                    );
+                }
             }
             options.headers = /** @type {HeadersInit} */ ({
                 ...options.headers,
@@ -242,15 +365,38 @@ var fx = (() => {
         if (response.status === 204 || response.status === 304) return;
 
         // Like htmx 4, error responses are swapped too (e.g. validation messages)
-        swap(await response.text());
+        swap(await response.text(), action);
     }
 
     /**
      * @param {string} html
+     * @param {FxAction} action
      */
-    function swap(html) {
+    function swap(html, action) {
         const template = document.createElement("template");
         template.innerHTML = html;
+
+        if (action.intoID) {
+            const target = document.getElementById(action.intoID);
+            if (!target) {
+                console.warn(
+                    `fx: no element to swap into for #${action.intoID}`,
+                );
+                return;
+            }
+
+            const incoming = [...template.content.children];
+            if (action.swapStyle === "outerHTML") {
+                target.replaceWith(template.content);
+            } else {
+                target.replaceChildren(template.content);
+            }
+            for (const el of incoming) {
+                register(el);
+                openDialogs(el);
+            }
+            return;
+        }
 
         for (const incoming of [...template.content.children]) {
             const current = incoming.id
@@ -294,6 +440,7 @@ var fx = (() => {
 
     var api = {
         register,
+        help,
         _internal,
     };
 
