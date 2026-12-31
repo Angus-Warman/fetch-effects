@@ -1,3 +1,5 @@
+- SSE: Every response is a replacement
+
 Done
 
 - "GET /ping into #response" should check for an element with the ID "response", and place it there, default innerHTML. This overrides the
