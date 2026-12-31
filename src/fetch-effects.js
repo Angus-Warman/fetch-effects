@@ -122,11 +122,15 @@ var fx = (() => {
                 }
             } else if (lower === "include") {
                 let found = false;
-                while (parts[i + 1]?.startsWith("#") && parts[i + 1].length > 1) {
+                while (
+                    parts[i + 1]?.startsWith("#") &&
+                    parts[i + 1].length > 1
+                ) {
                     action.includeFrom.push(parts[++i].slice(1));
                     found = true;
                 }
-                if (!found) console.warn('fx: expected "include #id"', fxString);
+                if (!found)
+                    console.warn('fx: expected "include #id"', fxString);
             }
         }
 
@@ -160,7 +164,7 @@ var fx = (() => {
 
             el.addEventListener(
                 el.tagName === "FORM" ? "submit" : "click",
-                handle,
+                handleInput,
             );
         }
     }
@@ -195,7 +199,7 @@ var fx = (() => {
     /**
      * @param {Event} event
      */
-    async function handle(event) {
+    async function handleInput(event) {
         const el = event.currentTarget;
         if (!(el instanceof HTMLElement)) return;
 
@@ -252,9 +256,9 @@ var fx = (() => {
             controls.push(source);
         } else {
             controls.push(
-                .../** @type {(HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]} */ (
-                    [...source.querySelectorAll("input, select, textarea")]
-                ),
+                .../** @type {(HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]} */ ([
+                    ...source.querySelectorAll("input, select, textarea"),
+                ]),
             );
         }
 
@@ -376,6 +380,100 @@ var fx = (() => {
     }
 
     /**
+     * @param {Response} response
+     * @returns {boolean}
+     */
+    function isEventStream(response) {
+        const headers = /** @type {Headers | undefined} */ (response.headers);
+        const contentType =
+            headers && typeof headers.get === "function"
+                ? headers.get("content-type")
+                : null;
+        return (
+            typeof contentType === "string" &&
+            contentType.split(";")[0].trim().toLowerCase() ===
+                "text/event-stream"
+        );
+    }
+
+    /**
+     * @param {Response} response
+     * @param {FxAction} action
+     */
+    async function handleEventStream(response, action) {
+        const body = response.body;
+        if (!body) return;
+
+        const reader = body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        /** @type {string[]} */
+        let dataLines = [];
+
+        /** @param {string} line */
+        const processLine = (line) => {
+            if (line === "") {
+                if (dataLines.length > 0) {
+                    swap(dataLines.join("\n"), action);
+                    dataLines = [];
+                }
+                return;
+            }
+            if (line.startsWith(":")) return;
+
+            const colon = line.indexOf(":");
+            const field = colon === -1 ? line : line.slice(0, colon);
+            let value = colon === -1 ? "" : line.slice(colon + 1);
+            if (value.startsWith(" ")) value = value.slice(1);
+            if (field === "data") dataLines.push(value);
+        };
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value !== undefined) {
+                buffer +=
+                    typeof value === "string"
+                        ? value
+                        : decoder.decode(value, { stream: true });
+            }
+
+            const lines = buffer.split("\n");
+            buffer = /** @type {string} */ (lines.pop());
+            for (let line of lines) {
+                if (line.endsWith("\r")) line = line.slice(0, -1);
+                processLine(line);
+            }
+        }
+
+        buffer += decoder.decode();
+        if (buffer) {
+            processLine(
+                buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer,
+            );
+        }
+        if (dataLines.length > 0) {
+            swap(dataLines.join("\n"), action);
+        }
+    }
+
+    /**
+     * @param {Response} response
+     * @param {FxAction} action
+     */
+    async function handleResponse(response, action) {
+        if (response.status === 204 || response.status === 304) return;
+
+        if (isEventStream(response)) {
+            await handleEventStream(response, action);
+            return;
+        }
+
+        // Like htmx 4, error responses are swapped too (e.g. validation messages)
+        swap(await response.text(), action);
+    }
+
+    /**
      * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
      * @param {FxAction} action
      * @param {HTMLElement | null} submitter
@@ -385,10 +483,7 @@ var fx = (() => {
 
         // TODO: Add try/catch
         const response = await fetch(url, options);
-        if (response.status === 204 || response.status === 304) return;
-
-        // Like htmx 4, error responses are swapped too (e.g. validation messages)
-        swap(await response.text(), action);
+        await handleResponse(response, action);
     }
 
     /**

@@ -5,6 +5,17 @@ import { JSDOM } from "jsdom";
 
 const source = readFileSync("./src/fetch-effects.js", "utf8");
 
+function loadFx() {
+    const document = /** @type {Document} */ (
+        /** @type {unknown} */ ({
+            readyState: "loading",
+            addEventListener() {},
+        })
+    );
+    const factory = new Function("document", `${source}\nreturn fx;`);
+    return /** @type {typeof globalThis.fx} */ (factory(document));
+}
+
 function setupWindow(html = "") {
     const { window } = new JSDOM(html, {
         url: "http://fx.test/",
@@ -154,6 +165,54 @@ test("into #id swaps response into that element using innerHTML", async () => {
     equal(window.document.getElementById("response")?.innerHTML, "<p>pong</p>");
 });
 
+test("Server Sent Events replace the target on every message", async () => {
+    const { window } = setupWindow();
+    const button = window.document.createElement("button");
+    button.setAttribute("fx", "GET /events into #stream-result");
+    window.document.body.append(button);
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div id="stream-result">old</div>`,
+    );
+
+    /** @type {ReadableStreamDefaultController<Uint8Array> | undefined} */
+    let controller;
+    const stream = new ReadableStream({
+        start(c) {
+            controller = c;
+        },
+    });
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () =>
+            /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers({
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                }),
+                body: stream,
+                text: async () => "",
+            })
+    );
+    window.fx.register(window.document);
+
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const encoder = new TextEncoder();
+    button.click();
+    await settle();
+
+    controller?.enqueue(encoder.encode("data: <p>first</p>\n\n"));
+    await settle();
+    const target = window.document.getElementById("stream-result");
+    equal(target?.innerHTML, "<p>first</p>");
+
+    controller?.enqueue(encoder.encode("data: <p>second</p>\n\n"));
+    await settle();
+    equal(target?.innerHTML, "<p>second</p>");
+
+    controller?.close();
+    await settle();
+});
+
 test("JSON request warns when a file is included", async () => {
     const { window, calls, submit, settle } = setupForm(
         "POST /todos include #option json",
@@ -211,7 +270,7 @@ test("includeHeader adds headers to every request", async () => {
 });
 
 test("parse into and include options", () => {
-    const { fx } = setupWindow();
+    const fx = loadFx();
     const action = fx._internal.parse(
         "POST /submit into #response outerHTML include #option json",
     );
@@ -223,7 +282,7 @@ test("parse into and include options", () => {
 });
 
 test("parse simple 'close' command", () => {
-    const { fx } = setupWindow();
+    const fx = loadFx();
     const action = fx._internal.parse("close");
     notEqual(action, null);
 });
