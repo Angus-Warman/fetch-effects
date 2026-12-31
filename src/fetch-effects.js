@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @typedef {'GET'|'HEAD'|'POST'|'PUT'|'DELETE'|'CONNECT'|'OPTIONS'|'TRACE'|'PATCH'} HttpVerb */
+/** @typedef {'GET'|'HEAD'|'POST'|'PUT'|'DELETE'|'CONNECT'|'OPTIONS'|'TRACE'|'PATCH'|'QUERY'} HttpVerb */
 /** @typedef {'none'|'local'|'fetch'} ActionType */
 /** @typedef {'none'|'innerHTML'|'outerHTML'} SwapStyle */
 
@@ -91,7 +91,7 @@ var fx = (() => {
             }
         }
 
-        const method = /** @type HttpVerb */ (parts[0].toUpperCase()); // TODO: check for type assertion
+        const method = parseMethod(parts[0].toUpperCase());
         const url = parts[1];
 
         if (!method || !url) {
@@ -141,6 +141,27 @@ var fx = (() => {
         return action;
     }
 
+    /**
+     * @param {string} part
+     */
+    function parseMethod(part) {
+        switch (part) {
+            case "GET":
+            case "HEAD":
+            case "POST":
+            case "PUT":
+            case "DELETE":
+            case "CONNECT":
+            case "OPTIONS":
+            case "TRACE":
+            case "PATCH":
+            case "QUERY":
+                return /** @type HttpVerb */ (part);
+        }
+
+        return null;
+    }
+
     // Register root itself and any matching descendants
     /**
      * @param {Document | Element} root
@@ -161,6 +182,12 @@ var fx = (() => {
         for (const el of els) {
             if (el.hasAttribute("fx-registered")) continue;
             el.setAttribute("fx-registered", "");
+
+            const action = parseAction(el);
+
+            if (!action) {
+                continue;
+            }
 
             el.addEventListener(
                 el.tagName === "FORM" ? "submit" : "click",
@@ -448,9 +475,7 @@ var fx = (() => {
 
         buffer += decoder.decode();
         if (buffer) {
-            processLine(
-                buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer,
-            );
+            processLine(buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer);
         }
         if (dataLines.length > 0) {
             swap(dataLines.join("\n"), action);
