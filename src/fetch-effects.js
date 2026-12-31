@@ -21,6 +21,18 @@ var fx = (() => {
 
     const fxAttrSelector = "[fx]";
 
+    /** @type {Record<string, string>} */
+    const includedHeaders = {};
+
+    /**
+     * Add a header to every fx request.
+     * @param {string} key
+     * @param {string} value
+     */
+    function includeHeader(key, value) {
+        includedHeaders[key] = value;
+    }
+
     /**
      * @param {HTMLElement} el
      * @returns {FxAction | null}
@@ -283,7 +295,7 @@ var fx = (() => {
         /** @type {RequestInit} */
         const options = {
             method,
-            headers: { "FX-Request": "true" },
+            headers: { "FX-Request": "true", ...includedHeaders },
         };
 
         /** @type {FormData} */
@@ -441,6 +453,7 @@ var fx = (() => {
     var api = {
         register,
         help,
+        includeHeader,
         _internal,
     };
 

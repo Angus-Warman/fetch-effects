@@ -199,6 +199,17 @@ test("registering an empty document warns and calls help", () => {
     equal(warnings.length > 0, true);
 });
 
+test("includeHeader adds headers to every request", async () => {
+    const { window, calls, submit, settle } = setupForm("POST /todos");
+    window.fx.includeHeader("RequestVerificationToken", "secret");
+    submit();
+    await settle();
+
+    const headers = new Headers(calls[0].options?.headers);
+    equal(headers.get("FX-Request"), "true");
+    equal(headers.get("RequestVerificationToken"), "secret");
+});
+
 test("parse into and include options", () => {
     const { fx } = setupWindow();
     const action = fx._internal.parse(
