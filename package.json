@@ -6,7 +6,8 @@
     "scripts": {
         "test": "node --test",
         "tsc": "tsc --noEmit",
-        "check": "pnpm tsc && pnpm test"
+        "check": "pnpm tsc && pnpm test",
+        "demo": "node ./demo/server.mjs"
     },
     "keywords": [],
     "author": "",

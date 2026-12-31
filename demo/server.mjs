@@ -47,8 +47,7 @@ function sendBody(res, body) {
 
 const server = createServer(async (req, res) => {
     if (req.url == "/ping") {
-        return sendBody(res, "<div id='ping-response'>pong</div>");
-        return;
+        return sendBody(res, "<div>pong</div>");
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") {
