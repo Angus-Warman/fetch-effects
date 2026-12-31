@@ -25,7 +25,7 @@
             </section>
 
             <section>
-                <h2>POST form with include #option</h2>
+                <h3>POST form with include #option</h3>
                 <form fx="POST /todos into #todo-result include #option">
                     <label>
                         Title
@@ -51,7 +51,7 @@
             </section>
 
             <section>
-                <h2>POST JSON request</h2>
+                <h3>POST JSON request</h3>
                 <form fx="POST /echo json into #json-result">
                     <label>
                         Message
@@ -67,32 +67,10 @@
             </section>
 
             <section>
-                <h2>Modal dialog with the close command</h2>
-                <button fx="GET /modal into #dialog-slot">Open modal</button>
+                <h3>Dialog</h3>
+                <button fx="GET /modal into #dialog-slot">Open</button>
                 <div id="dialog-slot"></div>
             </section>
-
-            <section>
-                <h2>Swap styles</h2>
-                <p>
-                    <button fx="GET /fragment">
-                        Replace by matching id (default)
-                    </button>
-                    <button fx="GET /replace into #replace-me outerHTML">
-                        into #id with outerHTML
-                    </button>
-                </p>
-                <div id="fragment-target" class="output">
-                    Original fragment target
-                </div>
-                <div id="replace-me" class="output">
-                    Original outerHTML target
-                </div>
-            </section>
         </main>
-
-        <script>
-            fx.includeHeader("RequestVerificationToken", "demo-token-123");
-        </script>
     </body>
 </html>
