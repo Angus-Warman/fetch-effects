@@ -51,6 +51,7 @@ function setupForm(fxString) {
             calls.push({ url, options });
             return /** @type {Response} */ ({
                 status: 200,
+                headers: new Headers(),
                 text: async () => '<div id="result">saved</div>',
             });
         }
@@ -197,6 +198,7 @@ test("fx on input and textarea triggers after debounced input", async () => {
                 calls.push({ url, options });
                 return /** @type {Response} */ ({
                     status: 200,
+                    headers: new Headers(),
                     text: async () => "<span>found</span>",
                 });
             }
@@ -244,6 +246,7 @@ test("fx on checkbox triggers immediately on input", async () => {
             calls.push({ url, options });
             return /** @type {Response} */ ({
                 status: 200,
+                headers: new Headers(),
                 text: async () => "<span>found</span>",
             });
         }
@@ -285,6 +288,7 @@ test("fx on select triggers immediately on change", async () => {
             calls.push({ url, options });
             return /** @type {Response} */ ({
                 status: 200,
+                headers: new Headers(),
                 text: async () => "<span>found</span>",
             });
         }
@@ -340,6 +344,7 @@ test("submit command submits the parent form after debounced input", async () =>
             calls.push({ url, options });
             return /** @type {Response} */ ({
                 status: 200,
+                headers: new Headers(),
                 text: async () => "<span>submitted</span>",
             });
         }
@@ -383,6 +388,7 @@ test("into #id swaps response into that element using innerHTML", async () => {
         /** @unknown */ async () =>
             /** @type {Response} */ ({
                 status: 200,
+                headers: new Headers(),
                 text: async () => "<p>pong</p>",
             })
     );

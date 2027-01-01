@@ -6,9 +6,10 @@
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 - div, onload, demo should have different response times
 - "on load", "on scroll", "on whatever"
-- "FX-Redirect"
 
 Done
+
+- "FX-Redirect"
 
 - "GET /ping into #response" should check for an element with the ID "response", and place it there, default innerHTML. This overrides the
 - "POST /submit include #option" finds a element with ID "option" and adds all to request

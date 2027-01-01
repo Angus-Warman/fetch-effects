@@ -38,11 +38,16 @@ One attribute: `fx`. This is a command string that defines the behaviour. Suppor
 - `into #id`
 - `include #id`
 
+Out-of-band swaps: If the top-level server response has an ID, and the ID exists on the page, that element is replaced.
+
+Response headers:
+
+- `FX-Redirect`, changes the page by setting `location.href`
+- `FX-Trigger`, header value is an `#id`. If that element has an `fx` attribute, trigger it
+
 A modest JS API, accessed on the global "fx" object:
 
 - `fx.includeHeader(key, value)`, adds that header to all requests, useful for anti-CSRF tokens etc.
-
-If the top-level server response has an ID, and the ID exists on the page, that element is replaced.
 
 ### Error responses
 
@@ -55,10 +60,6 @@ Every other request results in a swap. This includes all error responses, as wel
 All fetch-effect requests have `FX-Request` header.
 
 Server-sent events are streamed into the page, continuing to replace (by default) the initial swap target.
-
-Response headers can include:
-
-- `FX-Redirect`
 
 ### Demo
 

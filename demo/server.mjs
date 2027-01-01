@@ -26,8 +26,11 @@ function send(res, status, message, headers = {}) {
     res.end(message);
 }
 
-function html(res, body, status = 200) {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+function html(res, body, status = 200, headers = {}) {
+    res.writeHead(status, {
+        "Content-Type": "text/html; charset=utf-8",
+        ...headers,
+    });
     res.end(body);
 }
 
@@ -57,6 +60,14 @@ const server = createServer(async (req, res) => {
     switch (methodPath) {
         case "GET /":
             return file(res, "index.html", "text/html; charset=utf-8");
+
+        case "GET /redirect.html":
+            return file(res, "redirect.html", "text/html; charset=utf-8");
+
+        case "GET /redirect":
+            return html(res, "Redirecting...", 200, {
+                "FX-Redirect": "/redirect.html",
+            });
 
         case "GET /fetch-effects.js":
             return file(

@@ -487,13 +487,9 @@ var fx = (() => {
      * @returns {boolean}
      */
     function isEventStream(response) {
-        const headers = /** @type {Headers | undefined} */ (response.headers);
-        const contentType =
-            headers && typeof headers.get === "function"
-                ? headers.get("content-type")
-                : null;
+        const contentType = response.headers.get("content-type");
         return (
-            typeof contentType === "string" &&
+            contentType !== null &&
             contentType.split(";")[0].trim().toLowerCase() ===
                 "text/event-stream"
         );
@@ -570,8 +566,12 @@ var fx = (() => {
             return;
         }
 
-        // Like htmx 4, error responses are swapped too (e.g. validation messages)
         swap(await response.text(), action);
+
+        const redirect = response.headers.get("FX-Redirect");
+        if (redirect) {
+            location.href = redirect;
+        }
     }
 
     /**
