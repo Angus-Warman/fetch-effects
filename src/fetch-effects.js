@@ -189,30 +189,45 @@ var fx = (() => {
                 continue;
             }
 
-            if (
-                el instanceof HTMLInputElement ||
-                el instanceof HTMLTextAreaElement ||
-                el instanceof HTMLSelectElement
-            ) {
-                /** @type {ReturnType<typeof setTimeout> | undefined} */
-                let timer;
-                const onInput = () => {
-                    clearTimeout(timer);
-                    timer = setTimeout(() => {
-                        const action = parseAction(el);
-                        if (action) runAction(el, action);
-                    }, options.onInputDebounceMs);
-                };
-                el.addEventListener("input", onInput);
-                if (el instanceof HTMLSelectElement) {
-                    el.addEventListener("change", onInput);
-                }
-            } else {
-                el.addEventListener(
-                    el.tagName === "FORM" ? "submit" : "click",
-                    handleInput,
-                );
-            }
+            registerElement(el, action);
+        }
+    }
+
+    /**
+     * @param {HTMLElement} el
+     * @param {FxAction} action
+     */
+    function registerElement(el, action) {
+        /** @type {ReturnType<typeof setTimeout> | undefined} */
+        let timer;
+        const debouncedOnInput = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                runAction(el, action);
+            }, options.onInputDebounceMs);
+        };
+
+        const onInput = () => {
+            runAction(el, action);
+        };
+
+        switch (el.tagName) {
+            case "FORM":
+                el.addEventListener("submit", handleInput);
+                break;
+            case "BUTTON":
+                el.addEventListener("click", handleInput);
+                break;
+            case "INPUT":
+            case "TEXTAREA":
+                el.addEventListener("input", debouncedOnInput);
+                break;
+            case "SELECT":
+                el.addEventListener("change", onInput);
+                break;
+            default:
+                console.warn("fx: no handler for", el.tagName);
+                break;
         }
     }
 

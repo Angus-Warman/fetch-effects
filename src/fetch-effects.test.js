@@ -133,22 +133,16 @@ test("include #id adds fields from that element to the request", async () => {
     equal(call.options?.body?.toString(), "title=milk+%26+eggs&extra=yes");
 });
 
-test("fx on input, textarea and select triggers after debounced input", async () => {
-    for (const tag of ["input", "textarea", "select"]) {
+test("fx on input and textarea triggers after debounced input", async () => {
+    for (const tag of ["input", "textarea"]) {
         const { window, fx } = setupWindow();
         equal(fx.options.onInputDebounceMs, 500);
         fx.options.onInputDebounceMs = 10;
 
-        const fieldMarkup =
-            tag === "select"
-                ? `<select name="q" fx="GET /search into #search-result">
-                       <option value="m">m</option>
-                       <option value="milk">milk</option>
-                   </select>`
-                : `<${tag} name="q" fx="GET /search into #search-result"></${tag}>`;
         window.document.body.insertAdjacentHTML(
             "beforeend",
-            `${fieldMarkup}<div id="search-result"></div>`,
+            `<${tag} name="q" fx="GET /search into #search-result"></${tag}>
+             <div id="search-result"></div>`,
         );
         /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
         const calls = [];
@@ -166,15 +160,14 @@ test("fx on input, textarea and select triggers after debounced input", async ()
         );
         fx.register(window.document);
 
-        const field = /** @type {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} */ (
+        const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (
             window.document.querySelector(tag)
         );
-        const eventName = tag === "select" ? "change" : "input";
         field.value = "m";
-        field.dispatchEvent(new window.Event(eventName, { bubbles: true }));
+        field.dispatchEvent(new window.Event("input", { bubbles: true }));
         await new Promise((resolve) => setTimeout(resolve, 5));
         field.value = "milk";
-        field.dispatchEvent(new window.Event(eventName, { bubbles: true }));
+        field.dispatchEvent(new window.Event("input", { bubbles: true }));
         await new Promise((resolve) => setTimeout(resolve, 30));
 
         equal(calls.length, 1);
@@ -188,6 +181,58 @@ test("fx on input, textarea and select triggers after debounced input", async ()
             "found",
         );
     }
+});
+
+test("fx on select triggers immediately on change", async () => {
+    const { window, fx } = setupWindow();
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<select name="q" fx="GET /search into #search-result">
+             <option value="m">m</option>
+             <option value="milk">milk</option>
+         </select>
+         <div id="search-result"></div>`,
+    );
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+    const calls = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            calls.push({ url, options });
+            return /** @type {Response} */ ({
+                status: 200,
+                text: async () => "<span>found</span>",
+            });
+        }
+    );
+    fx.register(window.document);
+
+    const select = /** @type {HTMLSelectElement} */ (
+        window.document.querySelector("select")
+    );
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    select.value = "m";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await settle();
+    equal(calls.length, 1);
+    const firstUrl =
+        calls[0].url instanceof URL
+            ? calls[0].url
+            : new URL(String(calls[0].url));
+    equal(firstUrl.searchParams.get("q"), "m");
+
+    select.value = "milk";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await settle();
+    equal(calls.length, 2);
+    const secondUrl =
+        calls[1].url instanceof URL
+            ? calls[1].url
+            : new URL(String(calls[1].url));
+    equal(secondUrl.searchParams.get("q"), "milk");
 });
 
 test("into #id swaps response into that element using innerHTML", async () => {
