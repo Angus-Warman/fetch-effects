@@ -324,20 +324,8 @@ var fx = (() => {
     async function performRequest(el, action) {
         if (el.hasAttribute("fx-busy")) return; // drop double clicks/submits
         el.setAttribute("fx-busy", "");
-
-        try {
-            await request(el, action);
-        } catch (error) {
-            console.error("fx:", error);
-            el.dispatchEvent(
-                new CustomEvent("fx:error", {
-                    bubbles: true,
-                    detail: { error },
-                }),
-            );
-        } finally {
-            el.removeAttribute("fx-busy");
-        }
+        await request(el, action);
+        el.removeAttribute("fx-busy");
     }
 
     /**
@@ -595,9 +583,22 @@ var fx = (() => {
         if (!built) return;
 
         const { url, options } = built;
-        // TODO: Add try/catch
-        const response = await fetch(url, options);
-        await handleResponse(response, action);
+        try {
+            const response = await fetch(url, options);
+            await handleResponse(response, action);
+        } catch (error) {
+            console.error("fx:", error);
+            let message = String(error);
+            if (
+                typeof error === "object" &&
+                error !== null &&
+                "message" in error &&
+                typeof error.message === "string"
+            ) {
+                message = error.message;
+            }
+            swap(message, action);
+        }
     }
 
     /**

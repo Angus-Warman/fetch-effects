@@ -130,6 +130,28 @@ test("JSON form with a file input errors and returns null", async () => {
     );
 });
 
+test("network errors are swapped into the target", async () => {
+    const { window, submit, settle } = setupForm("GET /todos into #result");
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () => {
+            throw new TypeError("Failed to fetch");
+        }
+    );
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
+    submit();
+    await settle();
+
+    equal(
+        window.document.getElementById("result")?.textContent,
+        "Failed to fetch",
+    );
+    equal(errors.length > 0, true);
+});
+
 test("a second submit is dropped while busy", async () => {
     const { calls, submit, settle } = setupForm("POST /todos");
     submit();

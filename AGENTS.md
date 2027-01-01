@@ -9,3 +9,4 @@
 - Demo: `pnpm demo` serves `demo/index.html` at `/` and `src/fetch-effects.js` at `/fetch-effects.js` via `demo/server.mjs`.
 - In `demo/server.mjs`, add endpoints as exact `"METHOD /path"` cases in the `switch (methodPath)`; use the `html()` / `file()` response helpers. Keep `demo/index.html` in sync with demo endpoints.
 - When completing a `TODO.md` item, keep it and move it under the `Done` heading; do not delete entries.
+- When removing a feature, do not add a unit test asserting that the removed feature is gone.
