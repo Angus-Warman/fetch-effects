@@ -447,6 +447,85 @@ test("Server Sent Events replace the target on every message", async () => {
     await settle();
 });
 
+test("FX-Trigger triggers the element matching the ID", async () => {
+    const { window } = setupWindow(`
+        <button id="go" fx="GET /start into #result">Go</button>
+        <div id="result"></div>
+        <button id="follow" fx="GET /follow into #result">Follow</button>
+    `);
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+    const calls = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            calls.push({ url, options });
+            const target = url instanceof URL ? url : new URL(String(url));
+            if (target.pathname === "/start") {
+                return /** @type {Response} */ ({
+                    status: 200,
+                    headers: new Headers({ "FX-Trigger": "#follow" }),
+                    text: async () => "",
+                });
+            }
+            return /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers(),
+                text: async () => "<span>triggered</span>",
+            });
+        }
+    );
+    window.fx.register(window.document);
+
+    const go = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("go")
+    );
+    go.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(calls.length, 2);
+    const second = calls[1].url;
+    const secondUrl = second instanceof URL ? second : new URL(String(second));
+    equal(secondUrl.pathname, "/follow");
+    equal(
+        window.document.getElementById("result")?.textContent,
+        "triggered",
+    );
+});
+
+test("FX-Trigger logs an error when the ID is missing", async () => {
+    const { window } = setupWindow(`
+        <button id="go" fx="GET /start">Go</button>
+    `);
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () =>
+            /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers({ "FX-Trigger": "#missing" }),
+                text: async () => "",
+            })
+    );
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
+    window.fx.register(window.document);
+
+    const go = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("go")
+    );
+    go.click();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(
+        errors.some((error) => error.includes("missing")),
+        true,
+    );
+});
+
 test("JSON request errors and returns null when a file is included", async () => {
     const { window, calls, submit, settle } = setupForm(
         "POST /todos include #option json",

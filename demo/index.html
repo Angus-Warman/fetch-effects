@@ -161,6 +161,19 @@
                 <button fx="GET /redirect into #redirect-response">GET /redirect</button>
                 <p id="redirect-response">Server responds with FX-Redirect to redirect.html</p>
             </section>
+
+            <section>
+                <h3>FX-Trigger</h3>
+                <button fx="GET /trigger">GET /trigger</button>
+                <p>Server responds with FX-Trigger to #trigger-target</p>
+                <button
+                    id="trigger-target"
+                    fx="GET /triggered into #triggered-result"
+                >
+                    GET /triggered into #triggered-result
+                </button>
+                <div id="triggered-result">id = "triggered-result"</div>
+            </section>
         </main>
     </body>
 </html>

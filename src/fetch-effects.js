@@ -555,18 +555,38 @@ var fx = (() => {
     }
 
     /**
+     * @param {string} idString
+     */
+    function triggerByID(idString) {
+        const id = idString.startsWith("#") ? idString.slice(1) : idString;
+        const el = document.getElementById(id);
+        if (!el) {
+            console.error(`fx: no element found for FX-Trigger #${id}`);
+            return;
+        }
+        const action = parseAction(el);
+        if (!action) return;
+        runAction(el, action);
+    }
+
+    /**
      * @param {Response} response
      * @param {FxAction} action
      */
     async function handleResponse(response, action) {
-        if (response.status === 204 || response.status === 304) return;
+        const noSwap = response.status === 204 || response.status === 304;
 
         if (isEventStream(response)) {
             await handleEventStream(response, action);
             return;
         }
 
-        swap(await response.text(), action);
+        if (!noSwap) {
+            swap(await response.text(), action);
+        }
+
+        const trigger = response.headers.get("FX-Trigger");
+        if (trigger) triggerByID(trigger);
 
         const redirect = response.headers.get("FX-Redirect");
         if (redirect) {

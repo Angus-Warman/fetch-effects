@@ -69,6 +69,17 @@ const server = createServer(async (req, res) => {
                 "FX-Redirect": "/redirect.html",
             });
 
+        case "GET /trigger":
+            return html(res, "Triggering...", 200, {
+                "FX-Trigger": "#trigger-target",
+            });
+
+        case "GET /triggered":
+            return html(
+                res,
+                `<span id="triggered-result">triggered at ${new Date().toLocaleTimeString()}</span>`,
+            );
+
         case "GET /fetch-effects.js":
             return file(
                 res,
