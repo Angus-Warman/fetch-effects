@@ -183,6 +183,45 @@ test("fx on input and textarea triggers after debounced input", async () => {
     }
 });
 
+test("fx on checkbox triggers immediately on input", async () => {
+    const { window, fx } = setupWindow();
+    fx.options.onInputDebounceMs = 5000;
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<input type="checkbox" name="q" value="yes" fx="GET /search into #search-result">
+         <div id="search-result"></div>`,
+    );
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+    const calls = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            calls.push({ url, options });
+            return /** @type {Response} */ ({
+                status: 200,
+                text: async () => "<span>found</span>",
+            });
+        }
+    );
+    fx.register(window.document);
+
+    const checkbox = /** @type {HTMLInputElement} */ (
+        window.document.querySelector('input[type="checkbox"]')
+    );
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(calls.length, 1);
+    const url =
+        calls[0].url instanceof URL
+            ? calls[0].url
+            : new URL(String(calls[0].url));
+    equal(url.searchParams.get("q"), "yes");
+});
+
 test("fx on select triggers immediately on change", async () => {
     const { window, fx } = setupWindow();
     window.document.body.insertAdjacentHTML(

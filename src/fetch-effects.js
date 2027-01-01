@@ -196,6 +196,28 @@ var fx = (() => {
 
     /**
      * @param {HTMLElement} el
+     * @returns {boolean}
+     */
+    function shouldDebounce(el) {
+        if (el instanceof HTMLTextAreaElement) return true;
+        if (!(el instanceof HTMLInputElement)) return false;
+
+        switch (el.type) {
+            case "checkbox":
+            case "radio":
+            case "file":
+            case "button":
+            case "submit":
+            case "reset":
+            case "image":
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    /**
+     * @param {HTMLElement} el
      * @param {FxAction} action
      */
     function registerElement(el, action) {
@@ -220,6 +242,12 @@ var fx = (() => {
                 el.addEventListener("click", handleInput);
                 break;
             case "INPUT":
+                if (shouldDebounce(el)) {
+                    el.addEventListener("input", debouncedOnInput);
+                } else {
+                    el.addEventListener("input", onInput);
+                }
+                break;
             case "TEXTAREA":
                 el.addEventListener("input", debouncedOnInput);
                 break;
@@ -266,7 +294,10 @@ var fx = (() => {
                     form.requestSubmit();
                 } else {
                     form.dispatchEvent(
-                        new Event("submit", { bubbles: true, cancelable: true }),
+                        new Event("submit", {
+                            bubbles: true,
+                            cancelable: true,
+                        }),
                     );
                 }
                 return;
