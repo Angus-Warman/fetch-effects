@@ -1,4 +1,4 @@
-### fetch-effects
+## fetch-effects
 
 You should use [htmx](https://four.htmx.org/) instead.
 
@@ -6,13 +6,59 @@ You should use [htmx](https://four.htmx.org/) instead.
 
 Still here?
 
+Like htmx (which you should be using instead) this is a client library for interacting with a server. All server responses are expected to be HTML, in some form or another.
+
+### Installation
+
+`<script src="jsdelivr/fetch-effects.js"></script>`
+
+or
+
+`npm i whatever`
+
+### Getting started
+
+Given an endpoint "/ping" that returns some HTML, you could write the following:
+
+```
+<button fx="GET /ping into #result">Ping</button>
+<div id="result"></div>
+```
+
+When the user clicks ping, it does... exactly what it says.
+
+### Features
+
+One attribute: `fx`. This is a command string that defines the behaviour. Supported terms:
+
+- `GET /endpoint`
+- The other HTTP verbs, including the weird ones
+- `json` encodes form data as JSON. Using <input type=file> with `json` is an error
+- `#id`, any string that starts with # is read as an ID, same as htmx
+- `into #id`
+- `include #id`
+
+A modest JS API, accessed on the global "fx" object:
+
+- `fx.includeHeader(key, value)`, adds that header to all requests, useful for anti-CSRF tokens etc.
+
+If the top-level server response has an ID, and the ID exists on the page, that element is replaced.
+
+### Error responses
+
+Status codes 204 and 304 result in no-swap.
+
+Every other request results in a swap. This includes all error responses, as well as network failures. Error responses are wrapped in <div class="error">
+
 ### Server-side
 
-Like htmx (which you should be using instead) this is a client library for interacting with a server, where all responses are HTML.
+All fetch-effect requests have `FX-Request` header.
 
-Server-side responses that contain an ID will find the same ID on the page, and perform a swap.
+Server-sent events are streamed into the page, continuing to replace (by default) the initial swap target.
 
-Alternatively, the client page can define.
+Response headers can include:
+
+- `FX-Redirect`
 
 ### Demo
 

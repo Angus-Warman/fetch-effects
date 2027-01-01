@@ -5,6 +5,8 @@
 
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 - div, onload, demo should have different response times
+- "on load", "on scroll", "on whatever"
+- "FX-Redirect"
 
 Done
 

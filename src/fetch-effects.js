@@ -609,6 +609,7 @@ var fx = (() => {
         const template = document.createElement("template");
         template.innerHTML = html;
 
+        // TODO: Should this go after?
         if (action.intoID) {
             const target = document.getElementById(action.intoID);
             if (!target) {
