@@ -243,14 +243,8 @@ var fx = (() => {
         if (el.hasAttribute("fx-busy")) return; // drop double clicks/submits
         el.setAttribute("fx-busy", "");
 
-        const submitter =
-            event instanceof SubmitEvent &&
-            event.submitter instanceof HTMLElement
-                ? event.submitter
-                : null;
-
         try {
-            await request(el, action, submitter);
+            await request(el, action);
         } catch (error) {
             console.error("fx:", error);
             el.dispatchEvent(
@@ -327,10 +321,9 @@ var fx = (() => {
     /**
      * @param {HTMLElement} el
      * @param {FxAction} action
-     * @param {HTMLElement | null} submitter
      * @returns {FxRequest} request
      */
-    function buildRequest(el, action, submitter) {
+    function buildRequest(el, action) {
         const { method, url, jsonEncode, includeFrom } = action;
 
         const target = new URL(url, document.baseURI);
@@ -343,17 +336,7 @@ var fx = (() => {
         /** @type {FormData} */
         let data = new FormData();
         if (el instanceof HTMLFormElement) {
-            data = new FormData(
-                el,
-                submitter instanceof HTMLButtonElement ||
-                    submitter instanceof HTMLInputElement
-                    ? submitter
-                    : undefined,
-            );
-        } else if ("name" in el && "value" in el) {
-            const name = /** @type {string} */ (el.name);
-            const value = /** @type {string} */ (el.value);
-            if (name) data.append(name, value);
+            data = new FormData(el);
         }
 
         for (const id of includeFrom) {
@@ -501,10 +484,9 @@ var fx = (() => {
     /**
      * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
      * @param {FxAction} action
-     * @param {HTMLElement | null} submitter
      */
-    async function request(el, action, submitter) {
-        const { url, options } = buildRequest(el, action, submitter);
+    async function request(el, action) {
+        const { url, options } = buildRequest(el, action);
 
         // TODO: Add try/catch
         const response = await fetch(url, options);

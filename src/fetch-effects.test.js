@@ -34,7 +34,7 @@ function setupForm(fxString) {
         `
     <form id="f" fx="${fxString}">
       <input name="title" value="milk & eggs">
-      <button name="action" value="add">Add</button>
+      <button>Add</button>
     </form>
     <div id="result"></div>
   `,
@@ -72,7 +72,7 @@ function setupForm(fxString) {
     return { window, calls, submit, settle };
 }
 
-test("GET form puts fields and submitter in the query string", async () => {
+test("GET form puts fields in the query string", async () => {
     const { window, calls, submit, settle } = setupForm("GET /todos");
     submit();
     await settle();
@@ -81,7 +81,6 @@ test("GET form puts fields and submitter in the query string", async () => {
     const call = calls[0];
     const url = call.url instanceof URL ? call.url : new URL(String(call.url));
     equal(url.searchParams.get("title"), "milk & eggs");
-    equal(url.searchParams.get("action"), "add");
     equal(call.options?.body, undefined);
     const result = window.document.getElementById("result");
     equal(result?.textContent, "saved");
@@ -96,7 +95,7 @@ test("POST form sends a urlencoded body", async () => {
     const url = call.url instanceof URL ? call.url : new URL(String(call.url));
     equal(url.search, "");
     equal(call.options?.method, "POST");
-    equal(call.options?.body?.toString(), "title=milk+%26+eggs&action=add");
+    equal(call.options?.body?.toString(), "title=milk+%26+eggs");
 });
 
 test("POST form with json encodes the body as JSON", async () => {
@@ -107,10 +106,7 @@ test("POST form with json encodes the body as JSON", async () => {
     const call = calls[0];
     const headers = new Headers(call.options?.headers);
     equal(headers.get("Content-Type"), "application/json");
-    equal(
-        call.options?.body,
-        JSON.stringify({ title: "milk & eggs", action: "add" }),
-    );
+    equal(call.options?.body, JSON.stringify({ title: "milk & eggs" }));
 });
 
 test("a second submit is dropped while busy", async () => {
@@ -134,10 +130,7 @@ test("include #id adds fields from that element to the request", async () => {
     await settle();
 
     const call = calls[0];
-    equal(
-        call.options?.body?.toString(),
-        "title=milk+%26+eggs&action=add&extra=yes",
-    );
+    equal(call.options?.body?.toString(), "title=milk+%26+eggs&extra=yes");
 });
 
 test("into #id swaps response into that element using innerHTML", async () => {
@@ -236,10 +229,7 @@ test("JSON request warns when a file is included", async () => {
     await settle();
 
     const call = calls[0];
-    equal(
-        call.options?.body,
-        JSON.stringify({ title: "milk & eggs", action: "add" }),
-    );
+    equal(call.options?.body, JSON.stringify({ title: "milk & eggs" }));
     equal(
         warnings.some((warning) => warning.includes("upload")),
         true,

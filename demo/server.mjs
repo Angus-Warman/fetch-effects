@@ -115,15 +115,13 @@ const server = createServer(async (req, res) => {
             } catch {
                 return html(res, "<p>Invalid JSON body</p>", 400);
             }
-            const token =
-                req.headers["requestverificationtoken"] ?? "(missing)";
+
             return html(
                 res,
                 `<p>Received JSON (Content-Type: <code>${escapeHtml(
                     req.headers["content-type"] ?? "(none)",
                 )}</code>):</p>
-                 <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
-                 <p>RequestVerificationToken: <code>${escapeHtml(token)}</code></p>`,
+                 <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`,
             );
         }
 

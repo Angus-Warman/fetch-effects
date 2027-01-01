@@ -1,4 +1,9 @@
-- SSE: Every response is a replacement
+- Add a "load" command that runs when registered
+- WebSocket support.
+    - Reconnect with jitter, based on https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-ws.js
+    -
+
+- SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 
 Done
 
@@ -8,3 +13,4 @@ Done
 - If zero elements are fx-parsed, print a warning to console
 - fx.includeHeader() for tokens etc
 - "close" local command
+- SSE: Every response is a replacement
