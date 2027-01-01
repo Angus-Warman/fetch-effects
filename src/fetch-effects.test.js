@@ -447,6 +447,43 @@ test("Server Sent Events replace the target on every message", async () => {
     await settle();
 });
 
+test("after load triggers the request when registered", async () => {
+    const { window } = setupWindow();
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `<button id="auto" fx="GET /auto into #result after load">Auto</button>
+         <div id="result"></div>`,
+    );
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+    const calls = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            calls.push({ url, options });
+            return /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers(),
+                text: async () => "<span>loaded</span>",
+            });
+        }
+    );
+    window.fx.register(window.document);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(calls.length, 1);
+    const url =
+        calls[0].url instanceof URL
+            ? calls[0].url
+            : new URL(String(calls[0].url));
+    equal(url.pathname, "/auto");
+    equal(
+        window.document.getElementById("result")?.textContent,
+        "loaded",
+    );
+});
+
 test("FX-Trigger triggers the element matching the ID", async () => {
     const { window } = setupWindow(`
         <button id="go" fx="GET /start into #result">Go</button>

@@ -1,13 +1,16 @@
-- Add a "load" command that runs when registered
 - WebSocket support.
     - Reconnect with jitter, based on https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-ws.js
     -
 
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 - div, onload, demo should have different response times
-- "on load", "on scroll", "on whatever"
+- "once visible" = fire once when scrolled into view
+- "on event" = configure to use a different event instead of the basic
 
 Done
+
+- Add a "load" command that runs when registered
+- "after load" = immediately after registration
 
 - "FX-Redirect"
 

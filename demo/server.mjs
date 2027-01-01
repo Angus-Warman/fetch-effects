@@ -80,6 +80,12 @@ const server = createServer(async (req, res) => {
                 `<span id="triggered-result">triggered at ${new Date().toLocaleTimeString()}</span>`,
             );
 
+        case "GET /data`":
+            return html(
+                res,
+                `<span>loaded at ${new Date().toLocaleTimeString()}</span>`,
+            );
+
         case "GET /fetch-effects.js":
             return file(
                 res,

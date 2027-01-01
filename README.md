@@ -37,6 +37,7 @@ One attribute: `fx`. This is a command string that defines the behaviour. Suppor
 - `#id`, any string that starts with # is read as an ID, same as htmx
 - `into #id`
 - `include #id`
+- `after load` triggers the request when the element is registered
 
 Out-of-band swaps: If the top-level server response has an ID, and the ID exists on the page, that element is replaced.
 

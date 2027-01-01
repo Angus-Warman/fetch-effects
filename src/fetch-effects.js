@@ -14,6 +14,7 @@
  * @property {boolean} jsonEncode
  * @property {string} intoID
  * @property {string[]} includeFrom
+ * @property {boolean} fireAfterLoad
  */
 
 var fx = (() => {
@@ -74,6 +75,7 @@ var fx = (() => {
             jsonEncode: false,
             intoID: "",
             includeFrom: [],
+            fireAfterLoad: false,
         };
 
         const parts = fxString.split(" ");
@@ -110,6 +112,13 @@ var fx = (() => {
 
             if (lower === "json") {
                 action.jsonEncode = true;
+            } else if (lower === "after") {
+                const next = parts[++i]?.toLowerCase();
+                if (next === "load") {
+                    action.fireAfterLoad = true;
+                } else {
+                    console.warn('fx: expected "after load"', fxString);
+                }
             } else if (lower === "innerhtml") {
                 action.swapStyle = "innerHTML";
             } else if (lower === "outerhtml") {
@@ -191,6 +200,10 @@ var fx = (() => {
             }
 
             registerElement(el, action);
+
+            if (action.fireAfterLoad) {
+                runAction(el, action);
+            }
         }
     }
 
@@ -262,7 +275,7 @@ var fx = (() => {
 
     function help() {
         console.info(
-            'fx: usage: fx="METHOD /url [into #id] [include #id] [json]"',
+            'fx: usage: fx="METHOD /url [into #id] [include #id] [json] [after load]"',
         );
     }
 
@@ -576,6 +589,7 @@ var fx = (() => {
     async function handleResponse(response, action) {
         const noSwap = response.status === 204 || response.status === 304;
 
+        // TODO: SSE includes an FX-Trigger somehow
         if (isEventStream(response)) {
             await handleEventStream(response, action);
             return;
