@@ -49,6 +49,58 @@
             </section>
 
             <section>
+                <h3>"submit"</h3>
+                <p>All inputs have fx="submit"</p>
+                <form fx="POST /filter into #filter-result">
+                    <label>
+                        Search
+                        <input
+                            type="search"
+                            name="q"
+                            value="shoes"
+                            fx="submit"
+                        />
+                    </label>
+                    <label>
+                        Category
+                        <select name="category" fx="submit">
+                            <option value="books">Books</option>
+                            <option value="clothing" selected>
+                                Clothing
+                            </option>
+                            <option value="electronics">
+                                Electronics
+                            </option>
+                        </select>
+                    </label>
+                    <label>
+                        <input
+                            type="checkbox"
+                            name="inStock"
+                            value="yes"
+                            fx="submit"
+                        />
+                        In stock only
+                    </label>
+                    <p>
+                        <label>
+                            Max price
+                            <input
+                                type="range"
+                                name="maxPrice"
+                                min="10"
+                                max="100"
+                                value="50"
+                                fx="submit"
+                            />
+                        </label>
+                    </p>
+                    <button type="submit">Apply filters</button>
+                </form>
+                <div id="filter-result">id = "filter-result"</div>
+            </section>
+
+            <section>
                 <h3>POST form with include #option</h3>
                 <form fx="POST /todos into #todo-result include #option">
                     <label>

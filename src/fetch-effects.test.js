@@ -235,6 +235,57 @@ test("fx on select triggers immediately on change", async () => {
     equal(secondUrl.searchParams.get("q"), "milk");
 });
 
+test("submit command submits the parent form after debounced input", async () => {
+    const { window, fx } = setupWindow(`
+        <form fx="POST /submit into #result">
+            <input name="title" value="a" fx="submit">
+            <select name="choice" fx="submit">
+                <option value="one">one</option>
+                <option value="two">two</option>
+            </select>
+        </form>
+        <div id="result"></div>
+    `);
+    fx.options.onInputDebounceMs = 10;
+
+    /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+    const calls = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async (
+            /** @type {URL | RequestInfo} */ url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            calls.push({ url, options });
+            return /** @type {Response} */ ({
+                status: 200,
+                text: async () => "<span>submitted</span>",
+            });
+        }
+    );
+    fx.register(window.document);
+
+    const input = /** @type {HTMLInputElement} */ (
+        window.document.querySelector("input")
+    );
+    input.value = "milk";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    equal(calls.length, 1);
+    equal(calls[0].options?.body?.toString(), "title=milk&choice=one");
+    equal(window.document.getElementById("result")?.textContent, "submitted");
+
+    const select = /** @type {HTMLSelectElement} */ (
+        window.document.querySelector("select")
+    );
+    select.value = "two";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(calls.length, 2);
+    equal(calls[1].options?.body?.toString(), "title=milk&choice=two");
+});
+
 test("into #id swaps response into that element using innerHTML", async () => {
     const { window } = setupWindow();
     const button = window.document.createElement("button");

@@ -77,6 +77,27 @@ const server = createServer(async (req, res) => {
                 `<span id="foo-result">bar at ${new Date().toLocaleTimeString()}</span>`,
             );
 
+        case "POST /filter": {
+            const params = new URLSearchParams(await readBody(req));
+            const filters = {
+                Search: params.get("q") || "(all)",
+                Category: params.get("category") || "(all)",
+                "Max price": params.get("maxPrice") || "(any)",
+                Availability:
+                    params.get("inStock") === "yes" ? "in stock only" : "any",
+            };
+            const items = Object.entries(filters)
+                .map(
+                    ([label, value]) =>
+                        `<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</li>`,
+                )
+                .join("");
+            return html(
+                res,
+                `<p>Showing results matching:</p><ul>${items}</ul>`,
+            );
+        }
+
         case "POST /todos": {
             const body = await readBody(req);
             const type = (req.headers["content-type"] ?? "").split(";")[0];

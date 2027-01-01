@@ -51,6 +51,7 @@ var fx = (() => {
     function isCommand(part) {
         switch (part) {
             case "close":
+            case "submit":
                 return part;
         }
 
@@ -253,6 +254,21 @@ var fx = (() => {
                 }
                 if (typeof dialog.close === "function") dialog.close();
                 else dialog.removeAttribute("open");
+                return;
+            }
+            case "submit": {
+                const form = el.closest("form");
+                if (!form) {
+                    console.warn("fx: no parent form to submit");
+                    return;
+                }
+                if (typeof form.requestSubmit === "function") {
+                    form.requestSubmit();
+                } else {
+                    form.dispatchEvent(
+                        new Event("submit", { bubbles: true, cancelable: true }),
+                    );
+                }
                 return;
             }
         }

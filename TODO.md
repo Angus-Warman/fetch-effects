@@ -5,7 +5,6 @@
 
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 - div, onload, demo should have different response times
-- "submit" single-word fx command
 
 Done
 
@@ -17,3 +16,8 @@ Done
 - "close" local command
 - SSE: Every response is a replacement
 - fx directly on input, textarea or select elements, auto-submit with debounce
+- "submit"
+    - single word fx command, like "close"
+    - on interaction, submit the parent form, which has the actual command string
+    - e.g. a form with a bunch of different inputs, automatically updating when any input changes
+    - debounced for textual inputs
