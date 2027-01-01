@@ -189,10 +189,25 @@ var fx = (() => {
                 continue;
             }
 
-            el.addEventListener(
-                el.tagName === "FORM" ? "submit" : "click",
-                handleInput,
-            );
+            if (
+                el instanceof HTMLInputElement ||
+                el instanceof HTMLTextAreaElement
+            ) {
+                /** @type {ReturnType<typeof setTimeout> | undefined} */
+                let timer;
+                el.addEventListener("input", () => {
+                    clearTimeout(timer);
+                    timer = setTimeout(() => {
+                        const action = parseAction(el);
+                        if (action) runAction(el, action);
+                    }, options.onInputDebounceMs);
+                });
+            } else {
+                el.addEventListener(
+                    el.tagName === "FORM" ? "submit" : "click",
+                    handleInput,
+                );
+            }
         }
     }
 
@@ -224,22 +239,22 @@ var fx = (() => {
     }
 
     /**
-     * @param {Event} event
+     * @param {HTMLElement} el
+     * @param {FxAction} action
      */
-    async function handleInput(event) {
-        const el = event.currentTarget;
-        if (!(el instanceof HTMLElement)) return;
-
-        const action = parseAction(el);
-        if (!action) return;
-
+    function runAction(el, action) {
         if (action.actionType == "local") {
-            event.preventDefault();
             runCommand(action, el);
             return;
         }
+        void performRequest(el, action);
+    }
 
-        event.preventDefault();
+    /**
+     * @param {HTMLElement} el
+     * @param {FxAction} action
+     */
+    async function performRequest(el, action) {
         if (el.hasAttribute("fx-busy")) return; // drop double clicks/submits
         el.setAttribute("fx-busy", "");
 
@@ -256,6 +271,20 @@ var fx = (() => {
         } finally {
             el.removeAttribute("fx-busy");
         }
+    }
+
+    /**
+     * @param {Event} event
+     */
+    function handleInput(event) {
+        const el = event.currentTarget;
+        if (!(el instanceof HTMLElement)) return;
+
+        const action = parseAction(el);
+        if (!action) return;
+
+        event.preventDefault();
+        runAction(el, action);
     }
 
     /**
@@ -337,6 +366,13 @@ var fx = (() => {
         let data = new FormData();
         if (el instanceof HTMLFormElement) {
             data = new FormData(el);
+        } else if (
+            el instanceof HTMLInputElement ||
+            el instanceof HTMLTextAreaElement
+        ) {
+            for (const [key, value] of collectData(el)) {
+                data.append(key, value);
+            }
         }
 
         for (const id of includeFrom) {
@@ -563,10 +599,15 @@ var fx = (() => {
         parse,
     };
 
+    const options = {
+        onInputDebounceMs: 500,
+    };
+
     var api = {
         register,
         help,
         includeHeader,
+        options,
         _internal,
     };
 

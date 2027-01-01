@@ -50,7 +50,8 @@ async function readBody(req) {
 }
 
 const server = createServer(async (req, res) => {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    const reqUrl = new URL(req.url ?? "/", "http://localhost");
+    const path = reqUrl.pathname;
     const methodPath = `${req.method} ${path}`;
 
     switch (methodPath) {
@@ -133,6 +134,14 @@ const server = createServer(async (req, res) => {
                     <button fx="close">fx="close"</button>
                 </dialog>`,
             );
+
+        case "GET /search": {
+            const searched = reqUrl.searchParams.get("search");
+            return html(
+                res,
+                `<div id="search-result">Searched for: ${searched}`,
+            );
+        }
 
         case "GET /sse": {
             res.writeHead(200, {

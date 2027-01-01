@@ -5,6 +5,9 @@
 
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 
+- fx directly on input, textarea or select elements, auto-submit with debounce
+- div, onload, demo should have different response times
+
 Done
 
 - "GET /ping into #response" should check for an element with the ID "response", and place it there, default innerHTML. This overrides the

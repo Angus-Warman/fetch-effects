@@ -133,6 +133,56 @@ test("include #id adds fields from that element to the request", async () => {
     equal(call.options?.body?.toString(), "title=milk+%26+eggs&extra=yes");
 });
 
+test("fx on input and textarea triggers after debounced input", async () => {
+    for (const tag of ["input", "textarea"]) {
+        const { window, fx } = setupWindow();
+        equal(fx.options.onInputDebounceMs, 500);
+        fx.options.onInputDebounceMs = 10;
+
+        window.document.body.insertAdjacentHTML(
+            "beforeend",
+            `<${tag} name="q" fx="GET /search into #search-result"></${tag}>
+             <div id="search-result"></div>`,
+        );
+        /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
+        const calls = [];
+        window.fetch = /** @type {typeof fetch} */ (
+            /** @unknown */ async (
+                /** @type {URL | RequestInfo} */ url,
+                /** @type {RequestInit | undefined} */ options,
+            ) => {
+                calls.push({ url, options });
+                return /** @type {Response} */ ({
+                    status: 200,
+                    text: async () => "<span>found</span>",
+                });
+            }
+        );
+        fx.register(window.document);
+
+        const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (
+            window.document.querySelector(tag)
+        );
+        field.value = "m";
+        field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        field.value = "milk";
+        field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+
+        equal(calls.length, 1);
+        const url =
+            calls[0].url instanceof URL
+                ? calls[0].url
+                : new URL(String(calls[0].url));
+        equal(url.searchParams.get("q"), "milk");
+        equal(
+            window.document.getElementById("search-result")?.textContent,
+            "found",
+        );
+    }
+});
+
 test("into #id swaps response into that element using innerHTML", async () => {
     const { window } = setupWindow();
     const button = window.document.createElement("button");

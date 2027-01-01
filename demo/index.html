@@ -25,6 +25,14 @@
             </section>
 
             <section>
+                <label>
+                    GET /search
+                    <input type="search" name="search" fx="GET /search">
+                </label>
+                <div id="search-result">id = "search-result"</div>
+            </section>
+
+            <section>
                 <h3>POST form with include #option</h3>
                 <form fx="POST /todos into #todo-result include #option">
                     <label>
