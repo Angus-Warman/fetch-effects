@@ -29,7 +29,23 @@
                     GET /search
                     <input type="search" name="search" fx="GET /search">
                 </label>
+                <label>
+                    GET /search (select)
+
+                </label>
                 <div id="search-result">id = "search-result"</div>
+            </section>
+
+            <section>
+                <label>
+                    PUT /choice json into #choice-result
+                    <select name="choice" fx="PUT /choice json into #choice-result">
+                        <option value="red">Red</option>
+                        <option value="green">Green</option>
+                        <option value="blue">Blue</option>
+                    </select>
+                </label>
+                <div id="choice-result">id = "choice-result"</div>
             </section>
 
             <section>

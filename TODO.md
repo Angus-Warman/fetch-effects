@@ -4,9 +4,8 @@
     -
 
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
-
-- fx directly on input, textarea or select elements, auto-submit with debounce
 - div, onload, demo should have different response times
+- "submit" single-word fx command
 
 Done
 
@@ -17,3 +16,4 @@ Done
 - fx.includeHeader() for tokens etc
 - "close" local command
 - SSE: Every response is a replacement
+- fx directly on input, textarea or select elements, auto-submit with debounce

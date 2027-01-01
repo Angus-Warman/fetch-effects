@@ -143,6 +143,11 @@ const server = createServer(async (req, res) => {
             );
         }
 
+        case "PUT /choice": {
+            const choice = JSON.parse(await readBody(req)).choice;
+            return html(res, `<div id="search-result">Chose: ${choice}`);
+        }
+
         case "GET /sse": {
             res.writeHead(200, {
                 "Content-Type": "text/event-stream",

@@ -133,16 +133,22 @@ test("include #id adds fields from that element to the request", async () => {
     equal(call.options?.body?.toString(), "title=milk+%26+eggs&extra=yes");
 });
 
-test("fx on input and textarea triggers after debounced input", async () => {
-    for (const tag of ["input", "textarea"]) {
+test("fx on input, textarea and select triggers after debounced input", async () => {
+    for (const tag of ["input", "textarea", "select"]) {
         const { window, fx } = setupWindow();
         equal(fx.options.onInputDebounceMs, 500);
         fx.options.onInputDebounceMs = 10;
 
+        const fieldMarkup =
+            tag === "select"
+                ? `<select name="q" fx="GET /search into #search-result">
+                       <option value="m">m</option>
+                       <option value="milk">milk</option>
+                   </select>`
+                : `<${tag} name="q" fx="GET /search into #search-result"></${tag}>`;
         window.document.body.insertAdjacentHTML(
             "beforeend",
-            `<${tag} name="q" fx="GET /search into #search-result"></${tag}>
-             <div id="search-result"></div>`,
+            `${fieldMarkup}<div id="search-result"></div>`,
         );
         /** @type {{ url: URL | RequestInfo, options?: RequestInit }[]} */
         const calls = [];
@@ -160,14 +166,15 @@ test("fx on input and textarea triggers after debounced input", async () => {
         );
         fx.register(window.document);
 
-        const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (
+        const field = /** @type {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} */ (
             window.document.querySelector(tag)
         );
+        const eventName = tag === "select" ? "change" : "input";
         field.value = "m";
-        field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        field.dispatchEvent(new window.Event(eventName, { bubbles: true }));
         await new Promise((resolve) => setTimeout(resolve, 5));
         field.value = "milk";
-        field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        field.dispatchEvent(new window.Event(eventName, { bubbles: true }));
         await new Promise((resolve) => setTimeout(resolve, 30));
 
         equal(calls.length, 1);

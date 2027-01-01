@@ -191,17 +191,22 @@ var fx = (() => {
 
             if (
                 el instanceof HTMLInputElement ||
-                el instanceof HTMLTextAreaElement
+                el instanceof HTMLTextAreaElement ||
+                el instanceof HTMLSelectElement
             ) {
                 /** @type {ReturnType<typeof setTimeout> | undefined} */
                 let timer;
-                el.addEventListener("input", () => {
+                const onInput = () => {
                     clearTimeout(timer);
                     timer = setTimeout(() => {
                         const action = parseAction(el);
                         if (action) runAction(el, action);
                     }, options.onInputDebounceMs);
-                });
+                };
+                el.addEventListener("input", onInput);
+                if (el instanceof HTMLSelectElement) {
+                    el.addEventListener("change", onInput);
+                }
             } else {
                 el.addEventListener(
                     el.tagName === "FORM" ? "submit" : "click",
@@ -368,7 +373,8 @@ var fx = (() => {
             data = new FormData(el);
         } else if (
             el instanceof HTMLInputElement ||
-            el instanceof HTMLTextAreaElement
+            el instanceof HTMLTextAreaElement ||
+            el instanceof HTMLSelectElement
         ) {
             for (const [key, value] of collectData(el)) {
                 data.append(key, value);
