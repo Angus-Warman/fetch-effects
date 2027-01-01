@@ -417,7 +417,7 @@ var fx = (() => {
     /**
      * @param {HTMLElement} el
      * @param {FxAction} action
-     * @returns {FxRequest} request
+     * @returns {FxRequest | null} request
      */
     function buildRequest(el, action) {
         const { method, url, jsonEncode, includeFrom } = action;
@@ -466,9 +466,10 @@ var fx = (() => {
                 if (typeof value === "string") {
                     body[key] = value;
                 } else {
-                    console.warn(
+                    console.error(
                         `fx: cannot include file "${key}" in a JSON request`,
                     );
+                    return null;
                 }
             }
             options.headers = /** @type {HeadersInit} */ ({
@@ -590,8 +591,10 @@ var fx = (() => {
      * @param {FxAction} action
      */
     async function request(el, action) {
-        const { url, options } = buildRequest(el, action);
+        const built = buildRequest(el, action);
+        if (!built) return;
 
+        const { url, options } = built;
         // TODO: Add try/catch
         const response = await fetch(url, options);
         await handleResponse(response, action);

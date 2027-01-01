@@ -109,6 +109,27 @@ test("POST form with json encodes the body as JSON", async () => {
     equal(call.options?.body, JSON.stringify({ title: "milk & eggs" }));
 });
 
+test("JSON form with a file input errors and returns null", async () => {
+    const { window, calls, submit, settle } = setupForm("POST /todos json");
+    window.document.querySelector("form")?.insertAdjacentHTML(
+        "beforeend",
+        `<input type="file" name="avatar">`,
+    );
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
+    submit();
+    await settle();
+
+    equal(calls.length, 0);
+    equal(
+        errors.some((error) => error.includes("avatar")),
+        true,
+    );
+});
+
 test("a second submit is dropped while busy", async () => {
     const { calls, submit, settle } = setupForm("POST /todos");
     submit();
@@ -398,7 +419,7 @@ test("Server Sent Events replace the target on every message", async () => {
     await settle();
 });
 
-test("JSON request warns when a file is included", async () => {
+test("JSON request errors and returns null when a file is included", async () => {
     const { window, calls, submit, settle } = setupForm(
         "POST /todos include #option json",
     );
@@ -413,17 +434,16 @@ test("JSON request warns when a file is included", async () => {
         value: [new window.File(["data"], "test.txt")],
     });
     /** @type {string[]} */
-    const warnings = [];
+    const errors = [];
     /** @type {(message: unknown) => number} */
-    const capture = (message) => warnings.push(String(message));
-    window.console.warn = /** @type {typeof console.warn} */ (capture);
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
     submit();
     await settle();
 
-    const call = calls[0];
-    equal(call.options?.body, JSON.stringify({ title: "milk & eggs" }));
+    equal(calls.length, 0);
     equal(
-        warnings.some((warning) => warning.includes("upload")),
+        errors.some((error) => error.includes("upload")),
         true,
     );
 });
