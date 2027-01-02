@@ -156,6 +156,22 @@
             </section>
 
             <section>
+                <h3>WebSocket</h3>
+
+                <form fx="GET /ws socket into #ws-result">
+                    <p>fx="GET /ws socket into #ws-result"</p>
+
+                    <label>
+                        Message
+                        <input name="message" value="Hello over WebSocket" />
+                    </label>
+                    <button type="submit">Send</button>
+                </form>
+
+                <div id="ws-result">id = "ws-result"</div>
+            </section>
+
+            <section>
                 <h3>Dialog</h3>
                 <button fx="GET /modal into #dialog-slot">Open</button>
                 <div id="dialog-slot"></div>
