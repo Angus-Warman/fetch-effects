@@ -625,12 +625,6 @@ var fx = (() => {
     async function handleResponse(response, action, signal) {
         const noSwap = response.status === 204 || response.status === 304;
 
-        // TODO: SSE includes an FX-Trigger somehow
-        if (isEventStream(response)) {
-            await handleEventStream(response, action, signal);
-            return;
-        }
-
         if (!noSwap) {
             const html = await response.text();
             if (signal.aborted) return;
@@ -645,6 +639,132 @@ var fx = (() => {
         const redirect = response.headers.get("FX-Redirect");
         if (redirect) {
             location.href = redirect;
+        }
+    }
+
+    /**
+     * Exponential backoff
+     * @param {number} baseDelay
+     * @param {AbortSignal} signal
+     * @param {number} reconnectAttempts
+     * @returns {Promise<void>}
+     */
+    function waitForReconnect(baseDelay, reconnectAttempts, signal) {
+        if (reconnectAttempts == 0) {
+            // Immediate
+            return new Promise((resolve) => resolve());
+        }
+
+        const maxDelay = baseDelay * 100;
+        const delay = Math.min(
+            baseDelay * Math.pow(2, reconnectAttempts - 1),
+            maxDelay,
+        );
+
+        return new Promise((resolve) => {
+            if (signal.aborted) {
+                resolve();
+                return;
+            }
+            const done = () => {
+                clearTimeout(timer);
+                signal.removeEventListener("abort", done);
+                resolve();
+            };
+            const timer = setTimeout(done, delay);
+            signal.addEventListener("abort", done, { once: true });
+        });
+    }
+
+    /**
+     * @param {unknown} error
+     * @returns {string}
+     */
+    function errorMessage(error) {
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "message" in error &&
+            typeof error.message === "string"
+        ) {
+            return error.message;
+        }
+        return String(error);
+    }
+
+    /**
+     * @param {string} message
+     * @param {number} attempts
+     * @param {FxAction} action
+     */
+    function showReconnectError(message, attempts, action) {
+        swap(`Reconnection attempt ${attempts}: ${message}`, action);
+    }
+
+    /**
+     * Consume an event stream, reconnecting if the connection drops. The first
+     * reconnect is immediate; further reconnects wait for the configured delay.
+     * @param {Response} firstResponse
+     * @param {URL} url
+     * @param {RequestInit} requestOptions
+     * @param {FxAction} action
+     * @param {AbortSignal} signal
+     */
+    async function handleEventStreamReconnects(
+        firstResponse,
+        url,
+        requestOptions,
+        action,
+        signal,
+    ) {
+        /** @type {Response | undefined} */
+        let response = firstResponse;
+        let reconnectAttempts = 0;
+
+        while (!signal.aborted) {
+            if (response) {
+                if (isEventStream(response)) {
+                    try {
+                        await handleEventStream(response, action, signal);
+                    } catch (error) {
+                        if (signal.aborted) return;
+                        console.error("fx:", error);
+                        showReconnectError(
+                            errorMessage(error),
+                            Math.max(1, reconnectAttempts),
+                            action,
+                        );
+                    }
+                } else {
+                    await handleResponse(response, action, signal);
+                    return;
+                }
+            }
+
+            if (signal.aborted) return;
+
+            await waitForReconnect(
+                options.sseReconnectDelayMs,
+                reconnectAttempts,
+                signal,
+            );
+            if (signal.aborted) return;
+
+            response = undefined;
+            reconnectAttempts++;
+            try {
+                const next = await fetch(url, requestOptions);
+                if (signal.aborted) return;
+                response = next;
+            } catch (error) {
+                if (signal.aborted) return;
+                console.error("fx:", error);
+                showReconnectError(
+                    errorMessage(error),
+                    reconnectAttempts,
+                    action,
+                );
+            }
         }
     }
 
@@ -708,20 +828,21 @@ var fx = (() => {
         try {
             const response = await fetch(url, options);
             if (controller.signal.aborted) return;
-            await handleResponse(response, action, controller.signal);
+            if (isEventStream(response)) {
+                await handleEventStreamReconnects(
+                    response,
+                    url,
+                    options,
+                    action,
+                    controller.signal,
+                );
+            } else {
+                await handleResponse(response, action, controller.signal);
+            }
         } catch (error) {
             if (controller.signal.aborted) return;
             console.error("fx:", error);
-            let message = String(error);
-            if (
-                typeof error === "object" &&
-                error !== null &&
-                "message" in error &&
-                typeof error.message === "string"
-            ) {
-                message = error.message;
-            }
-            swap(message, action);
+            swap(errorMessage(error), action);
         } finally {
             restoreSpinner();
             if (form) {
@@ -808,6 +929,7 @@ var fx = (() => {
 
     const options = {
         onInputDebounceMs: 500,
+        sseReconnectDelayMs: 500,
     };
 
     var api = {

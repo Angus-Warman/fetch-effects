@@ -621,9 +621,138 @@ test("Server Sent Events replace the target on every message", async () => {
     controller?.enqueue(encoder.encode("data: <p>second</p>\n\n"));
     await settle();
     equal(target?.innerHTML, "<p>second</p>");
+});
+
+test("SSE reconnects immediately once, then waits options.sseReconnectDelayMs", async () => {
+    const { window, fx } = setupWindow(`
+        <form id="f" fx="GET /events into #stream-result">
+            <button type="submit">Start</button>
+            <button id="cancel" type="button" fx="cancel">Stop</button>
+        </form>
+        <div id="stream-result">old</div>
+    `);
+    fx.options.sseReconnectDelayMs = 30;
+    let calls = 0;
+    /** @type {ReadableStreamDefaultController<Uint8Array>[]} */
+    const controllers = [];
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () => {
+            calls++;
+            /** @type {ReadableStreamDefaultController<Uint8Array> | undefined} */
+            let controller;
+            const stream = new ReadableStream({
+                start(c) {
+                    controller = c;
+                },
+            });
+            if (controller) controllers.push(controller);
+            return /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers({
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                }),
+                body: stream,
+                text: async () => "",
+            });
+        }
+    );
+    window.fx.register(window.document);
+
+    const form = /** @type {HTMLFormElement} */ (
+        window.document.getElementById("f")
+    );
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    form.requestSubmit();
+    await settle();
+    equal(calls, 1);
+
+    controllers[0]?.close();
+    await settle();
+    await settle();
+    equal(calls, 2);
+
+    controllers[1]?.close();
+    await settle();
+    await settle();
+    equal(calls, 2);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
+    equal(calls, 3);
+
+    const cancel = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("cancel")
+    );
+    cancel.click();
+    await settle();
+});
+
+test("SSE reconnect errors display the message and attempt count", async () => {
+    const { window, fx } = setupWindow(`
+        <form id="f" fx="GET /events into #stream-result">
+            <button type="submit">Start</button>
+            <button id="cancel" type="button" fx="cancel">Stop</button>
+        </form>
+        <div id="stream-result">old</div>
+    `);
+    fx.options.sseReconnectDelayMs = 30;
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
+
+    let calls = 0;
+    /** @type {ReadableStreamDefaultController<Uint8Array> | undefined} */
+    let controller;
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () => {
+            calls++;
+            if (calls > 1) throw new Error("connection down");
+            const stream = new ReadableStream({
+                start(c) {
+                    controller = c;
+                },
+            });
+            return /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers({
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                }),
+                body: stream,
+                text: async () => "",
+            });
+        }
+    );
+    window.fx.register(window.document);
+
+    const form = /** @type {HTMLFormElement} */ (
+        window.document.getElementById("f")
+    );
+    const target = window.document.getElementById("stream-result");
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    form.requestSubmit();
+    await settle();
 
     controller?.close();
     await settle();
+    await settle();
+    equal(calls, 2);
+    equal(target?.textContent?.includes("connection down"), true);
+    equal(target?.textContent?.includes("1"), true);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
+    equal(calls, 3);
+    equal(target?.textContent?.includes("connection down"), true);
+    equal(target?.textContent?.includes("2"), true);
+
+    const cancel = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("cancel")
+    );
+    cancel.click();
+    await settle();
+    equal(errors.length > 0, true);
 });
 
 test("after load triggers the request when registered", async () => {
