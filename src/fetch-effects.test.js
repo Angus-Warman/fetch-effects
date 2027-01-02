@@ -623,7 +623,7 @@ test("Server Sent Events replace the target on every message", async () => {
     equal(target?.innerHTML, "<p>second</p>");
 });
 
-test("SSE reconnects immediately once, then waits options.sseReconnectDelayMs", async () => {
+test("SSE reconnects immediately once, then waits options.sseReconnectOptions.delayMs", async () => {
     const { window, fx } = setupWindow(`
         <form id="f" fx="GET /events into #stream-result">
             <button type="submit">Start</button>
@@ -631,7 +631,8 @@ test("SSE reconnects immediately once, then waits options.sseReconnectDelayMs", 
         </form>
         <div id="stream-result">old</div>
     `);
-    fx.options.sseReconnectDelayMs = 30;
+    fx.options.sseReconnect.jitter = 0;
+    fx.options.sseReconnect.delayMs = 30;
     let calls = 0;
     /** @type {ReadableStreamDefaultController<Uint8Array>[]} */
     const controllers = [];
@@ -695,7 +696,8 @@ test("SSE reconnect errors display the message and attempt count", async () => {
         </form>
         <div id="stream-result">old</div>
     `);
-    fx.options.sseReconnectDelayMs = 30;
+    fx.options.sseReconnect.jitter = 0;
+    fx.options.sseReconnect.delayMs = 30;
     /** @type {string[]} */
     const errors = [];
     /** @type {(message: unknown) => number} */

@@ -5,6 +5,13 @@
 /** @typedef {'none'|'innerHTML'|'outerHTML'} SwapStyle */
 
 /**
+ * @typedef {Object} ReconnectOptions
+ * @property {number} delayMs
+ * @property {number} maxDelay
+ * @property {number} jitter
+ */
+
+/**
  * @typedef {Object} FxAction
  * @property {ActionType} actionType
  * @property {SwapStyle} swapStyle
@@ -643,28 +650,25 @@ var fx = (() => {
     }
 
     /**
-     * Exponential backoff
-     * @param {AbortSignal} signal
+     * Exponential backoff with jitter
+     * @param {ReconnectOptions} opts
      * @param {number} reconnectAttempts
+     * @param {AbortSignal} signal
      * @returns {Promise<void>}
      */
-    function waitForReconnect(reconnectAttempts, signal) {
+    function waitForReconnect(opts, reconnectAttempts, signal) {
         if (reconnectAttempts == 0) {
             // Immediate
             return new Promise((resolve) => resolve());
         }
 
-        // let jitterRange = delay * config.reconnectJitter;
-        //                         delay = Math.max(0, delay + (Math.random() * 2 - 1) * jitterRange);
-
-        const baseDelay = options.sseReconnectDelayMs;
-        const maxDelay = baseDelay * 100;
+        const baseDelay = opts.delayMs;
         let delay = Math.min(
             baseDelay * Math.pow(2, reconnectAttempts - 1),
-            maxDelay,
+            opts.maxDelay,
         );
-        if (options.sseReconnectJitter > 0) {
-            let jitterRange = delay * options.sseReconnectJitter;
+        if (opts.jitter > 0) {
+            const jitterRange = delay * opts.jitter;
             delay = Math.max(0, delay + (Math.random() * 2 - 1) * jitterRange);
         }
 
@@ -750,7 +754,11 @@ var fx = (() => {
 
             if (signal.aborted) return;
 
-            await waitForReconnect(reconnectAttempts, signal);
+            await waitForReconnect(
+                options.sseReconnect,
+                reconnectAttempts,
+                signal,
+            );
             if (signal.aborted) return;
 
             response = undefined;
@@ -932,8 +940,16 @@ var fx = (() => {
 
     const options = {
         onInputDebounceMs: 500,
-        sseReconnectDelayMs: 500,
-        sseReconnectJitter: 0.3,
+        sseReconnect: {
+            delayMs: 500,
+            maxDelay: 5000,
+            jitter: 0.3,
+        },
+        wsReconnect: {
+            delayMs: 500,
+            maxDelay: 5000,
+            jitter: 0.3,
+        },
     };
 
     var api = {
