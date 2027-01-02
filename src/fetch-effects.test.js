@@ -27,6 +27,66 @@ function setupWindow(html = "") {
 }
 
 /**
+ * @param {ReturnType<typeof setupWindow>["window"]} window
+ */
+function installMockWebSocket(window) {
+    /** @type {MockSocket[]} */
+    const sockets = [];
+
+    class MockSocket extends window.EventTarget {
+        /** @param {string} url */
+        constructor(url) {
+            super();
+            this.url = url;
+            this.readyState = 0;
+            /** @type {string[]} */
+            this.sent = [];
+            sockets.push(this);
+        }
+
+        open() {
+            this.readyState = 1;
+            this.dispatchEvent(new window.Event("open"));
+        }
+
+        /** @param {string} data */
+        send(data) {
+            this.sent.push(data);
+        }
+
+        /** @param {string} data */
+        receive(data) {
+            this.dispatchEvent(new window.MessageEvent("message", { data }));
+        }
+
+        close() {
+            if (this.readyState === 3) return;
+            this.readyState = 3;
+            this.dispatchEvent(new window.Event("close"));
+        }
+
+        fail() {
+            this.readyState = 3;
+            this.dispatchEvent(new window.Event("error"));
+            this.dispatchEvent(new window.Event("close"));
+        }
+    }
+
+    Object.assign(MockSocket, {
+        CONNECTING: 0,
+        OPEN: 1,
+        CLOSING: 2,
+        CLOSED: 3,
+    });
+    Object.defineProperty(window, "WebSocket", {
+        value: MockSocket,
+        configurable: true,
+    });
+
+    return { sockets };
+}
+
+/**
  * @param {string} fxString
  */
 function setupForm(fxString) {
@@ -686,6 +746,86 @@ test("SSE reconnects immediately once, then waits options.sseReconnectOptions.de
     );
     cancel.click();
     await settle();
+});
+
+test("socket form sends JSON messages and swaps incoming messages", () => {
+    const { window, fx } = setupWindow();
+    const { sockets } = installMockWebSocket(window);
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `
+        <form id="f" fx="GET /ws socket into #stream-result">
+            <input name="title" value="milk & eggs">
+            <button type="submit">Send</button>
+        </form>
+        <div id="stream-result">old</div>
+        `,
+    );
+    fx.register(window.document);
+
+    equal(sockets.length, 1);
+    equal(sockets[0].url, "ws://fx.test/ws");
+    sockets[0].open();
+
+    const form = /** @type {HTMLFormElement} */ (
+        window.document.getElementById("f")
+    );
+    form.requestSubmit();
+
+    equal(sockets[0].sent.length, 1);
+    equal(sockets[0].sent[0], JSON.stringify({ title: "milk & eggs" }));
+
+    sockets[0].receive("<p>hello</p>");
+    equal(
+        window.document.getElementById("stream-result")?.innerHTML,
+        "<p>hello</p>",
+    );
+});
+
+test("socket reconnects immediately once, then waits options.wsReconnect.delayMs", async () => {
+    const { window, fx } = setupWindow();
+    const { sockets } = installMockWebSocket(window);
+    fx.options.wsReconnect.jitter = 0;
+    fx.options.wsReconnect.delayMs = 30;
+    window.document.body.insertAdjacentHTML(
+        "beforeend",
+        `
+        <form id="f" fx="GET /ws socket into #stream-result">
+            <button type="submit">Send</button>
+            <button id="cancel" type="button" fx="cancel">Cancel</button>
+        </form>
+        <div id="stream-result">old</div>
+        `,
+    );
+    fx.register(window.document);
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    equal(sockets.length, 1);
+    sockets[0].open();
+
+    sockets[0].close();
+    await settle();
+    await settle();
+    equal(sockets.length, 2);
+
+    sockets[1].open();
+    sockets[1].close();
+    await settle();
+    await settle();
+    equal(sockets.length, 2);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
+    equal(sockets.length, 3);
+
+    const cancel = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("cancel")
+    );
+    cancel.click();
+    await settle();
+    await settle();
+    equal(sockets[2].readyState, 3);
+    equal(sockets.length, 3);
 });
 
 test("SSE reconnect errors display the message and attempt count", async () => {

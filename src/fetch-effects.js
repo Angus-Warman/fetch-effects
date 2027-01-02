@@ -23,6 +23,7 @@
  * @property {string} spinnerID
  * @property {string[]} includeFrom
  * @property {boolean} fireAfterLoad
+ * @property {boolean} useSocket
  */
 
 var fx = (() => {
@@ -89,6 +90,7 @@ var fx = (() => {
             spinnerID: "",
             includeFrom: [],
             fireAfterLoad: false,
+            useSocket: false,
         };
 
         const parts = fxString.split(" ");
@@ -161,6 +163,9 @@ var fx = (() => {
                 }
                 if (!found)
                     console.warn('fx: expected "include #id"', fxString);
+            } else if (lower == "socket") {
+                action.useSocket = true;
+                action.jsonEncode = true; // implicit
             }
         }
 
@@ -214,12 +219,293 @@ var fx = (() => {
                 continue;
             }
 
+            if (action.useSocket) {
+                registerSocket(el, action);
+                continue;
+            }
+
             registerElement(el, action);
 
             if (action.fireAfterLoad) {
                 runAction(el, action);
             }
         }
+    }
+
+    /**
+     * Convert an HTTP(S) or relative URL to a WebSocket URL.
+     * @param {string} url
+     * @returns {string}
+     */
+    function webSocketUrl(url) {
+        const target = new URL(url, document.baseURI);
+        if (target.protocol === "http:") target.protocol = "ws:";
+        else if (target.protocol === "https:") target.protocol = "wss:";
+        return target.toString();
+    }
+
+    /**
+     * Collect form data for a socket message, including any `include #id`
+     * sources, as a plain object ready for JSON encoding.
+     * @param {HTMLElement} el
+     * @param {FxAction} action
+     * @returns {Record<string, string> | null}
+     */
+    function collectSocketData(el, action) {
+        /** @type {FormData} */
+        let data = new FormData();
+        if (el instanceof HTMLFormElement) {
+            data = new FormData(el);
+        } else if (
+            el instanceof HTMLInputElement ||
+            el instanceof HTMLTextAreaElement ||
+            el instanceof HTMLSelectElement
+        ) {
+            for (const [key, value] of collectData(el)) {
+                data.append(key, value);
+            }
+        }
+
+        for (const id of action.includeFrom) {
+            const source = document.getElementById(id);
+            if (!source) {
+                console.warn(`fx: no element to include for #${id}`);
+                continue;
+            }
+            for (const [key, value] of collectData(source)) {
+                data.append(key, value);
+            }
+        }
+
+        /** @type {Record<string, string>} */
+        const body = {};
+        for (const [key, value] of data) {
+            if (typeof value === "string") {
+                body[key] = value;
+            } else {
+                console.error(
+                    `fx: cannot include file "${key}" in a JSON request`,
+                );
+                return null;
+            }
+        }
+        return body;
+    }
+
+    /**
+     * Open one WebSocket and resolve when it closes or the signal is aborted.
+     * @param {string} url
+     * @param {FxAction} action
+     * @param {AbortSignal} signal
+     * @param {number} reconnectAttempts
+     * @param {(socket: WebSocket) => void} onOpen
+     * @param {(data: unknown) => void} onMessage
+     * @returns {Promise<void>}
+     */
+    function openSocket(
+        url,
+        action,
+        signal,
+        reconnectAttempts,
+        onOpen,
+        onMessage,
+    ) {
+        return new Promise((resolve) => {
+            if (signal.aborted) {
+                resolve();
+                return;
+            }
+
+            /** @type {WebSocket} */
+            let socket;
+            try {
+                socket = new WebSocket(url);
+            } catch (error) {
+                console.error("fx:", error);
+                showReconnectError(
+                    errorMessage(error),
+                    Math.max(1, reconnectAttempts),
+                    action,
+                );
+                resolve();
+                return;
+            }
+
+            let finished = false;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                signal.removeEventListener("abort", onAbort);
+                resolve();
+            };
+            const onAbort = () => {
+                try {
+                    if (
+                        socket.readyState === WebSocket.CONNECTING ||
+                        socket.readyState === WebSocket.OPEN
+                    ) {
+                        socket.close();
+                    }
+                } catch {
+                    // Socket may already be closed
+                }
+                finish();
+            };
+            signal.addEventListener("abort", onAbort, { once: true });
+
+            socket.addEventListener("open", () => {
+                if (signal.aborted) {
+                    onAbort();
+                    return;
+                }
+                onOpen(socket);
+            });
+            socket.addEventListener("message", (event) => {
+                if (!signal.aborted) onMessage(event.data);
+            });
+            socket.addEventListener("error", () => {
+                if (!signal.aborted) {
+                    console.error("fx: WebSocket error");
+                    showReconnectError(
+                        "WebSocket error",
+                        Math.max(1, reconnectAttempts),
+                        action,
+                    );
+                }
+            });
+            socket.addEventListener("close", finish);
+        });
+    }
+
+    /**
+     * @param {HTMLElement} el
+     * @param {FxAction} action
+     */
+    function registerSocket(el, action) {
+        const url = webSocketUrl(action.url);
+        const controller = new AbortController();
+        const form = el instanceof HTMLFormElement ? el : el.closest("form");
+        if (form) {
+            let controllers = activeRequestsByForm.get(form);
+            if (!controllers) {
+                controllers = new Set();
+                activeRequestsByForm.set(form, controllers);
+            }
+            controllers.add(controller);
+        }
+
+        /** @type {WebSocket | null} */
+        let socket = null;
+        /** @type {string[]} */
+        const queue = [];
+
+        const sendMessage = () => {
+            const body = collectSocketData(el, action);
+            if (!body) return;
+            const message = JSON.stringify(body);
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(message);
+            } else if (queue.length < 100) {
+                queue.push(message);
+            } else {
+                console.warn("fx: WebSocket message queue is full");
+            }
+        };
+
+        /** @type {ReturnType<typeof setTimeout> | undefined} */
+        let timer;
+        const debouncedSend = () => {
+            clearTimeout(timer);
+            timer = setTimeout(sendMessage, options.onInputDebounceMs);
+        };
+        const onTrigger = (/** @type {Event} */ event) => {
+            event.preventDefault();
+            sendMessage();
+        };
+
+        // NOTE: These trigger events must match registerElement() above.
+        switch (el.tagName) {
+            case "FORM":
+                el.addEventListener("submit", onTrigger);
+                break;
+            case "BUTTON":
+                el.addEventListener("click", onTrigger);
+                break;
+            case "INPUT":
+                if (shouldDebounce(el)) {
+                    el.addEventListener("input", debouncedSend);
+                } else {
+                    el.addEventListener("input", onTrigger);
+                }
+                break;
+            case "TEXTAREA":
+                el.addEventListener("input", debouncedSend);
+                break;
+            case "SELECT":
+                el.addEventListener("change", onTrigger);
+                break;
+            default:
+                break;
+        }
+
+        const onMessage = (/** @type {unknown} */ data) => {
+            if (typeof data === "string") {
+                swap(data, action);
+            } else if (data instanceof Blob) {
+                void data.text().then((text) => {
+                    if (!controller.signal.aborted) swap(text, action);
+                });
+            } else if (data instanceof ArrayBuffer) {
+                swap(new TextDecoder().decode(data), action);
+            } else {
+                swap(String(data), action);
+            }
+        };
+
+        void (async () => {
+            let reconnectAttempts = 0;
+            try {
+                while (!controller.signal.aborted) {
+                    await openSocket(
+                        url,
+                        action,
+                        controller.signal,
+                        reconnectAttempts,
+                        (nextSocket) => {
+                            socket = nextSocket;
+                            for (const message of queue.splice(0)) {
+                                if (nextSocket.readyState === WebSocket.OPEN) {
+                                    nextSocket.send(message);
+                                } else {
+                                    queue.push(message);
+                                }
+                            }
+                        },
+                        onMessage,
+                    );
+
+                    if (controller.signal.aborted) return;
+
+                    await waitForReconnect(
+                        options.wsReconnect,
+                        reconnectAttempts,
+                        controller.signal,
+                    );
+                    if (controller.signal.aborted) return;
+                    reconnectAttempts++;
+                }
+            } finally {
+                socket = null;
+                if (form) {
+                    const controllers = activeRequestsByForm.get(form);
+                    if (controllers) {
+                        controllers.delete(controller);
+                        if (controllers.size === 0)
+                            activeRequestsByForm.delete(form);
+                    }
+                }
+            }
+        })();
     }
 
     /**

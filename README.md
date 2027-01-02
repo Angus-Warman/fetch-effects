@@ -39,6 +39,7 @@ One attribute: `fx`. This is a command string that defines the behaviour. Suppor
 - `include #id` adds that element to the request data
 - `after load` triggers the request when the element is registered
 - `spinner #id` searches for a <template> with the matching ID, and loads it into the target while a request is running
+- `socket` starts a WebSocket on page load, submitting data goes into the socket, messages from the socket are swapped into the target element
 
 Out-of-band swaps: If the top-level server response has an ID, and the ID exists on the page, that element is replaced, outerHTML.
 
