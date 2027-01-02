@@ -644,22 +644,29 @@ var fx = (() => {
 
     /**
      * Exponential backoff
-     * @param {number} baseDelay
      * @param {AbortSignal} signal
      * @param {number} reconnectAttempts
      * @returns {Promise<void>}
      */
-    function waitForReconnect(baseDelay, reconnectAttempts, signal) {
+    function waitForReconnect(reconnectAttempts, signal) {
         if (reconnectAttempts == 0) {
             // Immediate
             return new Promise((resolve) => resolve());
         }
 
+        // let jitterRange = delay * config.reconnectJitter;
+        //                         delay = Math.max(0, delay + (Math.random() * 2 - 1) * jitterRange);
+
+        const baseDelay = options.sseReconnectDelayMs;
         const maxDelay = baseDelay * 100;
-        const delay = Math.min(
+        let delay = Math.min(
             baseDelay * Math.pow(2, reconnectAttempts - 1),
             maxDelay,
         );
+        if (options.sseReconnectJitter > 0) {
+            let jitterRange = delay * options.sseReconnectJitter;
+            delay = Math.max(0, delay + (Math.random() * 2 - 1) * jitterRange);
+        }
 
         return new Promise((resolve) => {
             if (signal.aborted) {
@@ -743,11 +750,7 @@ var fx = (() => {
 
             if (signal.aborted) return;
 
-            await waitForReconnect(
-                options.sseReconnectDelayMs,
-                reconnectAttempts,
-                signal,
-            );
+            await waitForReconnect(reconnectAttempts, signal);
             if (signal.aborted) return;
 
             response = undefined;
@@ -930,6 +933,7 @@ var fx = (() => {
     const options = {
         onInputDebounceMs: 500,
         sseReconnectDelayMs: 500,
+        sseReconnectJitter: 0.3,
     };
 
     var api = {
