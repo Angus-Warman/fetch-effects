@@ -466,6 +466,118 @@ test("spinner is removed when a 204 response does not swap", async () => {
     equal(window.document.getElementById("result")?.textContent, "old");
 });
 
+test("cancel command aborts in-flight requests for the enclosing form", async () => {
+    const { window } = setupWindow(`
+        <form id="f" fx="GET /slow into #result spinner #spinner">
+            <button id="go" type="submit">Go</button>
+            <button id="cancel" type="button" fx="cancel">Cancel</button>
+        </form>
+        <div id="result">old</div>
+        <template id="spinner"><p>Loading...</p></template>
+    `);
+    /** @type {AbortSignal | undefined} */
+    let signal;
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {(message: unknown) => number} */
+    const capture = (message) => errors.push(String(message));
+    window.console.error = /** @type {typeof console.error} */ (capture);
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ (
+            /** @type {URL | RequestInfo} */ _url,
+            /** @type {RequestInit | undefined} */ options,
+        ) => {
+            signal = options?.signal ?? undefined;
+            return new Promise((_resolve, reject) => {
+                options?.signal?.addEventListener("abort", () => {
+                    const error = new Error("Aborted");
+                    error.name = "AbortError";
+                    reject(error);
+                });
+            });
+        }
+    );
+    window.fx.register(window.document);
+
+    const form = /** @type {HTMLFormElement} */ (
+        window.document.getElementById("f")
+    );
+    const result = window.document.getElementById("result");
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    form.requestSubmit();
+    await settle();
+    equal(result?.textContent, "Loading...");
+    equal(signal?.aborted, false);
+
+    const cancel = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("cancel")
+    );
+    cancel.click();
+    await settle();
+    await settle();
+
+    equal(signal?.aborted, true);
+    equal(result?.textContent, "old");
+    equal(errors.length, 0);
+});
+
+test("cancel command stops an SSE stream", async () => {
+    const { window } = setupWindow(`
+        <form id="f" fx="GET /events into #stream-result">
+            <button type="submit">Start</button>
+            <button id="cancel" type="button" fx="cancel">Cancel</button>
+        </form>
+        <div id="stream-result">old</div>
+    `);
+    /** @type {ReadableStreamDefaultController<Uint8Array> | undefined} */
+    let controller;
+    let cancelled = false;
+    const stream = new ReadableStream({
+        start(c) {
+            controller = c;
+        },
+        cancel() {
+            cancelled = true;
+        },
+    });
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () =>
+            /** @type {Response} */ ({
+                status: 200,
+                headers: new Headers({
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                }),
+                body: stream,
+                text: async () => "",
+            })
+    );
+    window.fx.register(window.document);
+
+    const form = /** @type {HTMLFormElement} */ (
+        window.document.getElementById("f")
+    );
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const encoder = new TextEncoder();
+    form.requestSubmit();
+    await settle();
+
+    controller?.enqueue(encoder.encode("data: <p>first</p>\n\n"));
+    await settle();
+    const target = window.document.getElementById("stream-result");
+    equal(target?.innerHTML, "<p>first</p>");
+
+    const cancel = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("cancel")
+    );
+    cancel.click();
+    await settle();
+    await settle();
+
+    equal(cancelled, true);
+    equal(target?.innerHTML, "<p>first</p>");
+});
+
 test("Server Sent Events replace the target on every message", async () => {
     const { window } = setupWindow();
     const button = window.document.createElement("button");
@@ -690,6 +802,14 @@ test("parse simple 'close' command", () => {
     const fx = loadFx();
     const action = fx._internal.parse("close");
     notEqual(action, null);
+});
+
+test("parse simple 'cancel' command", () => {
+    const fx = loadFx();
+    const action = fx._internal.parse("cancel");
+    notEqual(action, null);
+    equal(action?.actionType, "local");
+    equal(action?.command, "cancel");
 });
 
 test("close command closes the enclosing dialog", () => {

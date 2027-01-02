@@ -144,9 +144,14 @@
 
             <section>
                 <h3>Server Sent Events</h3>
-                <button fx="GET /sse into #sse-result">
-                    GET /sse into #sse-result
-                </button>
+
+                <form fx="GET /sse into #sse-result">
+                    <p>fx="GET /sse into #sse-result"</p>
+
+                    <button fx="submit">fx="submit"</button>
+                    <button fx="cancel">fx="cancel"</button>
+                </form>
+
                 <div id="sse-result">id = "sse-result"</div>
             </section>
 

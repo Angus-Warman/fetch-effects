@@ -26,6 +26,9 @@ var fx = (() => {
     /** @type {Record<string, string>} */
     const includedHeaders = {};
 
+    /** @type {WeakMap<HTMLFormElement, Set<AbortController>>} */
+    const activeRequestsByForm = new WeakMap();
+
     /**
      * Add a header to every fx request.
      * @param {string} key
@@ -54,6 +57,7 @@ var fx = (() => {
         switch (part) {
             case "close":
             case "submit":
+            case "cancel":
                 return part;
         }
 
@@ -313,6 +317,17 @@ var fx = (() => {
                 }
                 return;
             }
+            case "cancel": {
+                const form = el.closest("form");
+                if (!form) {
+                    console.warn("fx: no parent form to cancel");
+                    return;
+                }
+                const controllers = activeRequestsByForm.get(form);
+                if (!controllers) return;
+                for (const controller of [...controllers]) controller.abort();
+                return;
+            }
         }
     }
 
@@ -509,12 +524,22 @@ var fx = (() => {
     /**
      * @param {Response} response
      * @param {FxAction} action
+     * @param {AbortSignal} signal
      */
-    async function handleEventStream(response, action) {
+    async function handleEventStream(response, action, signal) {
         const body = response.body;
         if (!body) return;
 
         const reader = body.getReader();
+        const cancelReader = () => {
+            void reader.cancel().catch(() => {});
+        };
+        if (signal.aborted) {
+            cancelReader();
+            return;
+        }
+        signal.addEventListener("abort", cancelReader, { once: true });
+
         const decoder = new TextDecoder();
         let buffer = "";
         /** @type {string[]} */
@@ -538,30 +563,42 @@ var fx = (() => {
             if (field === "data") dataLines.push(value);
         };
 
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value !== undefined) {
-                buffer +=
-                    typeof value === "string"
-                        ? value
-                        : decoder.decode(value, { stream: true });
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done || signal.aborted) break;
+                if (value !== undefined) {
+                    buffer +=
+                        typeof value === "string"
+                            ? value
+                            : decoder.decode(value, { stream: true });
+                }
+
+                const lines = buffer.split("\n");
+                buffer = /** @type {string} */ (lines.pop());
+                for (let line of lines) {
+                    if (signal.aborted) break;
+                    if (line.endsWith("\r")) line = line.slice(0, -1);
+                    processLine(line);
+                }
+                if (signal.aborted) break;
             }
 
-            const lines = buffer.split("\n");
-            buffer = /** @type {string} */ (lines.pop());
-            for (let line of lines) {
-                if (line.endsWith("\r")) line = line.slice(0, -1);
-                processLine(line);
+            if (!signal.aborted) {
+                buffer += decoder.decode();
+                if (buffer) {
+                    processLine(
+                        buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer,
+                    );
+                }
+                if (dataLines.length > 0) {
+                    swap(dataLines.join("\n"), action);
+                }
             }
-        }
-
-        buffer += decoder.decode();
-        if (buffer) {
-            processLine(buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer);
-        }
-        if (dataLines.length > 0) {
-            swap(dataLines.join("\n"), action);
+        } catch (error) {
+            if (!signal.aborted) throw error;
+        } finally {
+            signal.removeEventListener("abort", cancelReader);
         }
     }
 
@@ -583,19 +620,24 @@ var fx = (() => {
     /**
      * @param {Response} response
      * @param {FxAction} action
+     * @param {AbortSignal} signal
      */
-    async function handleResponse(response, action) {
+    async function handleResponse(response, action, signal) {
         const noSwap = response.status === 204 || response.status === 304;
 
         // TODO: SSE includes an FX-Trigger somehow
         if (isEventStream(response)) {
-            await handleEventStream(response, action);
+            await handleEventStream(response, action, signal);
             return;
         }
 
         if (!noSwap) {
-            swap(await response.text(), action);
+            const html = await response.text();
+            if (signal.aborted) return;
+            swap(html, action);
         }
+
+        if (signal.aborted) return;
 
         const trigger = response.headers.get("FX-Trigger");
         if (trigger) triggerByID(trigger);
@@ -649,12 +691,26 @@ var fx = (() => {
         const built = buildRequest(el, action);
         if (!built) return;
 
+        const controller = new AbortController();
+        const form = el instanceof HTMLFormElement ? el : el.closest("form");
+        if (form) {
+            let controllers = activeRequestsByForm.get(form);
+            if (!controllers) {
+                controllers = new Set();
+                activeRequestsByForm.set(form, controllers);
+            }
+            controllers.add(controller);
+        }
+
         const restoreSpinner = showSpinner(action);
         const { url, options } = built;
+        options.signal = controller.signal;
         try {
             const response = await fetch(url, options);
-            await handleResponse(response, action);
+            if (controller.signal.aborted) return;
+            await handleResponse(response, action, controller.signal);
         } catch (error) {
+            if (controller.signal.aborted) return;
             console.error("fx:", error);
             let message = String(error);
             if (
@@ -668,6 +724,14 @@ var fx = (() => {
             swap(message, action);
         } finally {
             restoreSpinner();
+            if (form) {
+                const controllers = activeRequestsByForm.get(form);
+                if (controllers) {
+                    controllers.delete(controller);
+                    if (controllers.size === 0)
+                        activeRequestsByForm.delete(form);
+                }
+            }
         }
     }
 
