@@ -80,10 +80,17 @@ const server = createServer(async (req, res) => {
                 `<span id="triggered-result">triggered at ${new Date().toLocaleTimeString()}</span>`,
             );
 
-        case "GET /data`":
+        case "GET /data":
             return html(
                 res,
                 `<span>loaded at ${new Date().toLocaleTimeString()}</span>`,
+            );
+
+        case "GET /slow":
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            return html(
+                res,
+                `<span>slow response at ${new Date().toLocaleTimeString()}</span>`,
             );
 
         case "GET /fetch-effects.js":

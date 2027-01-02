@@ -176,11 +176,24 @@
             </section>
 
             <section>
+                <h3>Automatic fetch after load</h3>
                 <p>GET /data into #after-load-result after load</p>
-                <div id="after-load-result" fx="GET /after-load into #after-load-result after load">
+                <div id="after-load-result" fx="GET /data into #after-load-result after load">
                     id = "after-load-result"
+                </div>
+            </section>
+
+            <section>
+                <h3>Spinners</h3>
+                <button fx="GET /slow into #slow-result spinner #spinner">GET /slow into #slow-result spinner #spinner</button>
+                <div id="slow-result">
+                    id = "slow-result"
                 </div>
             </section>
         </main>
     </body>
+
+    <template id="spinner">
+        <p>Loading...</p>
+    </template>
 </html>

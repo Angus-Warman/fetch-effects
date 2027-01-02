@@ -112,10 +112,9 @@ test("POST form with json encodes the body as JSON", async () => {
 
 test("JSON form with a file input errors and returns null", async () => {
     const { window, calls, submit, settle } = setupForm("POST /todos json");
-    window.document.querySelector("form")?.insertAdjacentHTML(
-        "beforeend",
-        `<input type="file" name="avatar">`,
-    );
+    window.document
+        .querySelector("form")
+        ?.insertAdjacentHTML("beforeend", `<input type="file" name="avatar">`);
     /** @type {string[]} */
     const errors = [];
     /** @type {(message: unknown) => number} */
@@ -399,6 +398,74 @@ test("into #id swaps response into that element using innerHTML", async () => {
     equal(window.document.getElementById("response")?.innerHTML, "<p>pong</p>");
 });
 
+test("spinner template is shown in the target while a request is in flight", async () => {
+    const { window } = setupWindow(`
+        <button id="go" fx="GET /slow into #result spinner #spinner">Go</button>
+        <div id="result">old</div>
+        <template id="spinner"><p>Loading...</p></template>
+    `);
+    /** @type {((response: Response) => void) | undefined} */
+    let resolveFetch;
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ () =>
+            new Promise((resolve) => {
+                resolveFetch = resolve;
+            })
+    );
+    window.fx.register(window.document);
+
+    const button = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("go")
+    );
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    button.click();
+    await settle();
+
+    const result = window.document.getElementById("result");
+    equal(result?.textContent, "Loading...");
+
+    resolveFetch?.(
+        /** @type {Response} */ ({
+            status: 200,
+            headers: new Headers(),
+            text: async () => "<span>loaded</span>",
+        }),
+    );
+    await settle();
+    await settle();
+
+    equal(result?.textContent, "loaded");
+    equal(
+        window.document.querySelector("template#spinner")?.innerHTML,
+        "<p>Loading...</p>",
+    );
+});
+
+test("spinner is removed when a 204 response does not swap", async () => {
+    const { window } = setupWindow(`
+        <button id="go" fx="GET /slow into #result spinner #spinner">Go</button>
+        <div id="result">old</div>
+        <template id="spinner"><p>Loading...</p></template>
+    `);
+    window.fetch = /** @type {typeof fetch} */ (
+        /** @unknown */ async () =>
+            /** @type {Response} */ ({
+                status: 204,
+                headers: new Headers(),
+                text: async () => "",
+            })
+    );
+    window.fx.register(window.document);
+
+    const button = /** @type {HTMLButtonElement} */ (
+        window.document.getElementById("go")
+    );
+    button.click();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    equal(window.document.getElementById("result")?.textContent, "old");
+});
+
 test("Server Sent Events replace the target on every message", async () => {
     const { window } = setupWindow();
     const button = window.document.createElement("button");
@@ -478,10 +545,7 @@ test("after load triggers the request when registered", async () => {
             ? calls[0].url
             : new URL(String(calls[0].url));
     equal(url.pathname, "/auto");
-    equal(
-        window.document.getElementById("result")?.textContent,
-        "loaded",
-    );
+    equal(window.document.getElementById("result")?.textContent, "loaded");
 });
 
 test("FX-Trigger triggers the element matching the ID", async () => {
@@ -526,10 +590,7 @@ test("FX-Trigger triggers the element matching the ID", async () => {
     const second = calls[1].url;
     const secondUrl = second instanceof URL ? second : new URL(String(second));
     equal(secondUrl.pathname, "/follow");
-    equal(
-        window.document.getElementById("result")?.textContent,
-        "triggered",
-    );
+    equal(window.document.getElementById("result")?.textContent, "triggered");
 });
 
 test("FX-Trigger logs an error when the ID is missing", async () => {
@@ -592,18 +653,6 @@ test("JSON request errors and returns null when a file is included", async () =>
     );
 });
 
-test("registering an empty document warns and calls help", () => {
-    const { window, fx } = setupWindow();
-    /** @type {string[]} */
-    const warnings = [];
-    /** @type {(message: unknown) => number} */
-    const capture = (message) => warnings.push(String(message));
-    window.console.warn = /** @type {typeof console.warn} */ (capture);
-    fx.register(window.document);
-    notEqual(typeof fx.help, "undefined");
-    equal(warnings.length > 0, true);
-});
-
 test("includeHeader adds headers to every request", async () => {
     const { window, calls, submit, settle } = setupForm("POST /todos");
     window.fx.includeHeader("RequestVerificationToken", "secret");
@@ -625,6 +674,16 @@ test("parse into and include options", () => {
     equal(action?.swapStyle, "outerHTML");
     equal(action?.includeFrom[0], "option");
     equal(action?.jsonEncode, true);
+});
+
+test("parse spinner option", () => {
+    const fx = loadFx();
+    const action = fx._internal.parse(
+        "GET /slow into #result spinner #spinner",
+    );
+    notEqual(action, null);
+    equal(action?.intoID, "result");
+    equal(action?.spinnerID, "spinner");
 });
 
 test("parse simple 'close' command", () => {

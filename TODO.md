@@ -6,6 +6,11 @@
 - div, onload, demo should have different response times
 - "once visible" = fire once when scrolled into view
 - "on event" = configure to use a different event instead of the basic
+- Some kind of way to handle spinners. No FOUC
+
+Maybe
+
+- FX-Execute? FX-Ecute
 
 Done
 

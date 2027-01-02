@@ -33,13 +33,14 @@ One attribute: `fx`. This is a command string that defines the behaviour. Suppor
 
 - `GET /endpoint`
 - The other HTTP verbs, including the weird ones
-- `json` encodes form data as JSON. Using <input type=file> with `json` is an error
 - `#id`, any string that starts with # is read as an ID, same as htmx
-- `into #id`
-- `include #id`
+- `into #id` does an innerHTML swap
+- `json` encodes form data as JSON. Using <input type=file> with `json` is an error
+- `include #id` adds that element to the request data
 - `after load` triggers the request when the element is registered
+- `spinner #id` searches for a <template> with the matching ID, and loads it into the target while a request is running
 
-Out-of-band swaps: If the top-level server response has an ID, and the ID exists on the page, that element is replaced.
+Out-of-band swaps: If the top-level server response has an ID, and the ID exists on the page, that element is replaced, outerHTML.
 
 Response headers:
 

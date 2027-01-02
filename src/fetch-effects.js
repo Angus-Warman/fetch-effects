@@ -13,6 +13,7 @@
  * @property {string} url
  * @property {boolean} jsonEncode
  * @property {string} intoID
+ * @property {string} spinnerID
  * @property {string[]} includeFrom
  * @property {boolean} fireAfterLoad
  */
@@ -74,6 +75,7 @@ var fx = (() => {
             url: "",
             jsonEncode: false,
             intoID: "",
+            spinnerID: "",
             includeFrom: [],
             fireAfterLoad: false,
         };
@@ -130,6 +132,13 @@ var fx = (() => {
                 } else {
                     console.warn('fx: expected "into #id"', fxString);
                 }
+            } else if (lower === "spinner") {
+                const target = parts[++i];
+                if (target?.startsWith("#") && target.length > 1) {
+                    action.spinnerID = target.slice(1);
+                } else {
+                    console.warn('fx: expected "spinner #id"', fxString);
+                }
             } else if (lower === "include") {
                 let found = false;
                 while (
@@ -182,11 +191,6 @@ var fx = (() => {
         ]);
         if (root instanceof Element && root.matches(fxAttrSelector)) {
             els.unshift(/** @type {HTMLElement} */ (root));
-        }
-
-        if (root instanceof Document && els.length === 0) {
-            console.warn("fx: no elements with an fx attribute were found");
-            help();
         }
 
         for (const el of els) {
@@ -268,15 +272,9 @@ var fx = (() => {
                 el.addEventListener("change", onInput);
                 break;
             default:
-                console.warn("fx: no handler for", el.tagName);
+                // Do nothing?
                 break;
         }
-    }
-
-    function help() {
-        console.info(
-            'fx: usage: fx="METHOD /url [into #id] [include #id] [json] [after load]"',
-        );
     }
 
     /**
@@ -609,6 +607,41 @@ var fx = (() => {
     }
 
     /**
+     * Show the requested spinner template in the swap target while a request is
+     * in flight. Returns a cleanup function that restores the target if the
+     * response did not replace it (e.g. 204/304).
+     * @param {FxAction} action
+     * @returns {() => void}
+     */
+    function showSpinner(action) {
+        if (!action.spinnerID || !action.intoID) return () => {};
+
+        const template = document.getElementById(action.spinnerID);
+        if (!(template instanceof HTMLTemplateElement)) {
+            console.warn(
+                `fx: no template found for spinner #${action.spinnerID}`,
+            );
+            return () => {};
+        }
+
+        const target = document.getElementById(action.intoID);
+        if (!target) return () => {};
+
+        const original = [...target.childNodes];
+        const fragment = /** @type {DocumentFragment} */ (
+            template.content.cloneNode(true)
+        );
+        const stamped = [...fragment.childNodes];
+        target.replaceChildren(fragment);
+
+        return () => {
+            if (stamped.some((node) => node.parentNode === target)) {
+                target.replaceChildren(...original);
+            }
+        };
+    }
+
+    /**
      * @param {HTMLFormElement | HTMLButtonElement | HTMLElement} el
      * @param {FxAction} action
      */
@@ -616,6 +649,7 @@ var fx = (() => {
         const built = buildRequest(el, action);
         if (!built) return;
 
+        const restoreSpinner = showSpinner(action);
         const { url, options } = built;
         try {
             const response = await fetch(url, options);
@@ -632,6 +666,8 @@ var fx = (() => {
                 message = error.message;
             }
             swap(message, action);
+        } finally {
+            restoreSpinner();
         }
     }
 
@@ -712,7 +748,6 @@ var fx = (() => {
 
     var api = {
         register,
-        help,
         includeHeader,
         options,
         _internal,
