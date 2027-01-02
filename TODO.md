@@ -1,7 +1,3 @@
-- WebSocket support.
-    - Reconnect with jitter, based on https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-ws.js
-    -
-
 - div, onload, demo should have different response times
 - "once visible" = fire once when scrolled into view
 - "on event" = configure to use a different event instead of the basic
@@ -12,6 +8,8 @@ Maybe
 
 Done
 
+- WebSocket support.
+    - Reconnect with jitter, based on https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-ws.js
 - SSE probably needs reconnection loops https://github.com/bigskysoftware/htmx/blob/four/src/ext/hx-sse.js
 - Some kind of way to handle spinners. No FOUC
 - Add a "load" command that runs when registered
